@@ -263,6 +263,13 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	session("DELETE /v1/tokens/{id}", s.deleteToken)
 	session("GET /v1/audit", s.listAudit)
 
+	session("POST /v1/setups", s.startSetup)
+	session("GET /v1/setups", s.listSetups)
+	session("DELETE /v1/setups/{id}", s.deleteSetup)
+	open("GET /setup/{code}", s.showSetup)
+	open("POST /v1/setups/claim", s.claimSetup)
+	open("POST /v1/setups/steps", s.reportSetup)
+
 	open("GET /.well-known/oauth-protected-resource", s.resourceMetadata)
 	open("GET /.well-known/oauth-protected-resource/mcp", s.resourceMetadata)
 	open("GET /.well-known/oauth-authorization-server", s.serverMetadata)

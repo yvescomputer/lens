@@ -1,21 +1,108 @@
-MIT License
+Lens License 1.0
 
-Copyright (c) 2026 Sami Hindi
+Copyright (c) 2026 Sami Hindi ("the licensor")
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This is a source-available license. It is not an open source license.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+In short, and without replacing the text below:
+- People may run Lens on their own machines for personal projects, for free.
+- Companies and other organisations need to buy a license.
+- Nobody may sell Lens or offer it to others as a hosted service.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+
+1. What this license covers
+
+"The software" is everything in this repository, except files and folders that
+carry their own license. The folders sdks/ and skills/ carry the MIT license.
+
+
+2. Personal use is free
+
+If you are a natural person, the licensor grants you a worldwide,
+non-exclusive, non-transferable, royalty-free license to run, copy, study and
+change the software for personal use.
+
+Personal use means use for your own projects, for learning, or for a hobby. Use
+is not personal when it is for a company, an authority, or any other
+organisation, when it is part of paid work, or when it supports a product or
+service that is run for profit.
+
+
+3. Company use needs a purchased license
+
+Any use that is not personal use needs a commercial license from the licensor.
+You have one:
+
+a) for as long as your organisation pays for the plan "Ultra" of the hosted
+   service at https://lens.yves.computer. It then may run and change the
+   software for its own internal purposes, on machines it controls; or
+
+b) under a separate written agreement with the licensor.
+
+Reading the source code, and using the hosted service itself, needs no
+commercial license.
+
+
+4. No hosting for others, no reselling
+
+Under no license granted here may you:
+
+a) offer the software, or a changed version of it, to third parties as a
+   hosted, managed or embedded service that gives them access to a substantial
+   part of its features;
+
+b) sell, rent, lease or sublicense the software or a changed version of it; or
+
+c) remove, disable or work around features that enforce plans or limits in
+   order to do something that this license does not allow.
+
+People who work for your organisation, and contractors who work for it, are not
+third parties while they do so.
+
+
+5. Sharing copies and changes
+
+You may share copies of the software, changed or not, for free, if:
+
+a) every copy comes with this license and keeps all copyright notices;
+b) changed files say clearly that you changed them; and
+c) whoever receives a copy is bound by this license.
+
+If you send a change to the licensor to be included in the software, you grant
+the licensor a perpetual, worldwide, irrevocable, royalty-free license to use,
+change, sublicense and distribute it under any terms, and you confirm that you
+have the right to do so.
+
+
+6. Names
+
+This license gives no right to use the names, logos or mascot of Lens, except
+to say truthfully where the software comes from.
+
+
+7. Patents
+
+The licenses above include the patent claims of the licensor that the software,
+as the licensor provides it, would infringe. They end if you or your
+organisation claims in court that the software infringes a patent.
+
+
+8. End of the license
+
+If you break this license, it ends. It comes back if you stop breaking it
+within 30 days after the licensor told you, but only the first time. When a
+license ends, you must stop using the software and delete your copies. You may
+always export your own data first.
+
+
+9. No warranty and no liability
+
+As far as the law allows, the software comes as it is, without any warranty or
+condition, and the licensor is not liable to you for any damages that arise out
+of this license or the use of the software, under any kind of legal claim.
+
+
+10. Earlier versions
+
+Version 0.1.0 was published under the MIT license and stays available under
+that license. This license applies to every later version.

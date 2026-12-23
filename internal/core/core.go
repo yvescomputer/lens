@@ -180,6 +180,14 @@ const (
 	RoleMember = "member"
 )
 
+// Plan is what an org has paid for. 0 = the limit of the free plan.
+type Plan struct {
+	Name          string
+	IngestBytes   int64 // this month, extra usage included
+	RetentionDays int
+	Datasets      int
+}
+
 // Principal is the authenticated caller.
 type Principal struct {
 	Kind     string // session|token|oauth

@@ -180,4 +180,25 @@ CREATE TABLE mail_queue (
 	expires_at INTEGER NOT NULL
 );
 CREATE INDEX mail_queue_next ON mail_queue(next_at);
+`, `
+CREATE TABLE setups (
+	id TEXT PRIMARY KEY,
+	hash BLOB NOT NULL UNIQUE,
+	org_id TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	manage INTEGER NOT NULL,           -- the agent may create monitors and dashboards
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL,       -- of the code
+	claimed_at INTEGER,
+	agent TEXT NOT NULL DEFAULT '',
+	app TEXT NOT NULL DEFAULT '',
+	ip TEXT NOT NULL DEFAULT '',
+	ingest_token TEXT NOT NULL DEFAULT '',
+	agent_token TEXT NOT NULL DEFAULT '',
+	steps TEXT NOT NULL DEFAULT '[]',  -- JSON, text from the agent
+	questions TEXT NOT NULL DEFAULT '[]',
+	FOREIGN KEY (org_id, user_id) REFERENCES members(org_id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX setups_user ON setups(org_id, user_id, created_at);
+CREATE INDEX setups_agent ON setups(agent_token);
 `}

@@ -30,6 +30,8 @@ type Deps struct {
 	Config   Config
 	// Unlimited reports whether an org has no quota. nil = every org has one.
 	Unlimited func(ctx context.Context, orgID string) (bool, error)
+	// Plan returns what an org has paid for, nil for the free plan. nil = nothing is for sale here.
+	Plan func(ctx context.Context, orgID string) (*core.Plan, error)
 	// ClientIP honours trusted proxies. nil = the peer address.
 	ClientIP func(r *http.Request) string
 	Logger   *slog.Logger
@@ -43,6 +45,7 @@ type API struct {
 	monitors  *monitor.Service
 	cfg       Config
 	unlimited func(ctx context.Context, orgID string) (bool, error)
+	plan      func(ctx context.Context, orgID string) (*core.Plan, error)
 	clientIP  func(r *http.Request) string
 	log       *slog.Logger
 	now       func() time.Time
@@ -84,7 +87,7 @@ func New(d Deps) (*API, error) {
 	}
 	a := &API{
 		engine: d.Engine, identity: d.Identity, db: d.DB, monitors: d.Monitors, cfg: d.Config,
-		unlimited: d.Unlimited, clientIP: d.ClientIP, log: d.Logger, now: d.Now,
+		unlimited: d.Unlimited, plan: d.Plan, clientIP: d.ClientIP, log: d.Logger, now: d.Now,
 	}
 	if a.unlimited == nil {
 		a.unlimited = func(context.Context, string) (bool, error) { return false, nil }
@@ -216,6 +219,17 @@ func (a *API) enforceRetention(ctx context.Context) error {
 	refs, err := a.refs(ctx, ``)
 	if err != nil {
 		return err
+	}
+	if a.plan != nil { // an org whose plan ended goes back to the retention of the free one
+		for i := range refs {
+			l, err := a.limits(ctx, refs[i].OrgID)
+			if err != nil {
+				return err
+			}
+			if l.RetentionDays != nil {
+				refs[i].RetentionDays = min(refs[i].RetentionDays, *l.RetentionDays)
+			}
+		}
 	}
 	return errors.Join(a.sweepDropped(ctx, ""), a.engine.EnforceRetention(ctx, refs))
 }

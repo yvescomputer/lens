@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/yvescomputer/lens/internal/api"
+	"github.com/yvescomputer/lens/internal/billing"
 	"github.com/yvescomputer/lens/internal/core"
 	"github.com/yvescomputer/lens/internal/engine"
 	"github.com/yvescomputer/lens/internal/httpx"
@@ -39,6 +40,8 @@ type server struct {
 	handler http.Handler
 	mux     *http.ServeMux
 	api     *api.API
+	billing *billing.Service
+	users   *identity.Service
 	jobs    sync.WaitGroup
 	stop    context.CancelFunc
 	closers []func() error // run last to first
@@ -116,6 +119,10 @@ func newServer(cfg config) (_ *server, err error) {
 	ic.OnOrgDeleted = func(ctx context.Context, orgID string) error {
 		select {
 		case <-ready:
+			// First, because the last bill needs the usage.
+			if err := s.billing.DeleteOrg(ctx, orgID); err != nil {
+				return err
+			}
 			return s.api.DeleteOrg(ctx, orgID)
 		case <-ctx.Done():
 			return ctx.Err()
@@ -125,14 +132,30 @@ func newServer(cfg config) (_ *server, err error) {
 	if err != nil {
 		return nil, err
 	}
+	s.users = users
 	s.closers = append(s.closers, func() error { users.Close(); return nil })
 
 	monitors, err := monitor.New(monitor.Deps{DB: db, Engine: eng, Identity: users, Sealer: ring, SecretKey: ring.MAC("monitor/webhook"), Origin: cfg.origin})
 	if err != nil {
 		return nil, err
 	}
+	bd := billing.Deps{
+		DB: db, Identity: users, WebhookSecret: cfg.stripeWebhookSecret, Origin: cfg.origin,
+		Usage: func(ctx context.Context, orgID, period string) (int64, error) {
+			return s.api.UsedBytes(ctx, orgID, period)
+		},
+		Changed: func(orgID string) { s.api.PlanChanged(orgID) },
+	}
+	var plan func(context.Context, string) (*core.Plan, error)
+	if cfg.stripeKey != "" {
+		bd.Stripe = &billing.Stripe{Key: cfg.stripeKey, BaseURL: cfg.stripeURL}
+		plan = func(ctx context.Context, orgID string) (*core.Plan, error) { return s.billing.Limits(ctx, orgID) }
+	}
+	if s.billing, err = billing.New(bd); err != nil {
+		return nil, err
+	}
 	s.api, err = api.New(api.Deps{
-		Engine: eng, Identity: users, DB: db, Monitors: monitors, Unlimited: users.Unlimited, ClientIP: users.ClientIP,
+		Engine: eng, Identity: users, DB: db, Monitors: monitors, Unlimited: users.Unlimited, Plan: plan, ClientIP: users.ClientIP,
 		Config: api.Config{FreeIngestBytes: cfg.freeIngestBytes, FreeRetentionDays: cfg.freeRetentionDays, FreeDatasets: cfg.freeDatasets, MaxDiskBytes: cfg.maxDiskBytes},
 	})
 	if err != nil {
@@ -144,19 +167,21 @@ func newServer(cfg config) (_ *server, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s.mux = routes(s.api, users, ui, mcp.New(mcp.Deps{API: s.api, Identity: users, Origin: cfg.origin, Version: buildVersion()}))
+	s.mux = routes(s.api, users, s.billing, ui, mcp.New(mcp.Deps{API: s.api, Identity: users, Origin: cfg.origin, Version: buildVersion()}))
 	s.handler = s.api.Handler(s.mux)
 
 	ctx, stop := context.WithCancel(context.Background())
 	s.stop = stop
 	s.jobs.Go(func() { monitors.Run(ctx) })
 	s.jobs.Go(func() { s.api.Run(ctx) })
+	s.jobs.Go(func() { s.billing.Run(ctx) })
 	return s, nil
 }
 
-func routes(a *api.API, users core.Identity, ui *webui.UI, mcpHandler http.Handler) *http.ServeMux {
+func routes(a *api.API, users core.Identity, bills *billing.Service, ui *webui.UI, mcpHandler http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	users.Routes(mux)
+	bills.Routes(mux)
 	a.Routes(mux)
 	mux.Handle("/mcp", mcpHandler)
 	ui.Routes(mux)

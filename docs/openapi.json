@@ -38,6 +38,9 @@
    "name": "Usage"
   },
   {
+   "name": "Billing"
+  },
+  {
    "name": "Tokens"
   },
   {
@@ -51,6 +54,9 @@
   },
   {
    "name": "Server"
+  },
+  {
+   "name": "Setup"
   }
  ],
  "paths": {
@@ -2407,6 +2413,299 @@
       "cookie": []
      }
     ]
+   }
+  },
+  "/v1/billing": {
+   "get": {
+    "operationId": "getBilling",
+    "tags": [
+     "Billing"
+    ],
+    "summary": "Read the plan",
+    "description": "Session only. The plan of the organisation, what is for sale and what extra usage costs so far.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Billing"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/v1/billing/checkout": {
+   "post": {
+    "operationId": "startCheckout",
+    "tags": [
+     "Billing"
+    ],
+    "summary": "Buy a plan",
+    "description": "Session only, owners only. Returns the address of a Stripe page to pay on.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "plan": {
+          "type": "string",
+          "enum": [
+           "pro",
+           "ultra"
+          ]
+         }
+        },
+        "required": [
+         "plan"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string",
+           "format": "uri"
+          }
+         },
+         "required": [
+          "url"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/v1/billing/plan": {
+   "post": {
+    "operationId": "changePlan",
+    "tags": [
+     "Billing"
+    ],
+    "summary": "Switch between paid plans",
+    "description": "Session only, owners only. A more expensive plan charges the difference at once, a cheaper one gives a credit for the next invoice.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "plan": {
+          "type": "string",
+          "enum": [
+           "pro",
+           "ultra"
+          ]
+         }
+        },
+        "required": [
+         "plan"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Billing"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/v1/billing/portal": {
+   "post": {
+    "operationId": "openPortal",
+    "tags": [
+     "Billing"
+    ],
+    "summary": "Card, invoices and cancelling",
+    "description": "Session only, owners only. Returns the address of a Stripe page.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string",
+           "format": "uri"
+          }
+         },
+         "required": [
+          "url"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
+   }
+  },
+  "/v1/billing/extra": {
+   "put": {
+    "operationId": "setExtraUsage",
+    "tags": [
+     "Billing"
+    ],
+    "summary": "Limit extra usage",
+    "description": "Session only, owners only. The most that extra usage may cost in a calendar month.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "limit_cents": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500000,
+          "description": "0 turns extra usage off, otherwise at least 100."
+         }
+        },
+        "required": [
+         "limit_cents"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Billing"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    }
    }
   },
   "/v1/auth/signup": {
@@ -5067,6 +5366,262 @@
     },
     "security": []
    }
+  },
+  "/v1/setups": {
+   "get": {
+    "operationId": "listSetups",
+    "tags": [
+     "Setup"
+    ],
+    "summary": "List your setups",
+    "description": "Session only. The latest five.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Setup"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     }
+    }
+   },
+   "post": {
+    "operationId": "startSetup",
+    "tags": [
+     "Setup"
+    ],
+    "summary": "Start a setup by an agent",
+    "description": "Session only. Returns a link with instructions for a coding agent. It works once and for 30 minutes, and a new one ends the last unused one.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "manage": {
+          "type": "boolean",
+          "description": "Let the agent create monitors and dashboards."
+         }
+        },
+        "required": []
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Setup"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
+  },
+  "/v1/setups/{id}": {
+   "delete": {
+    "operationId": "deleteSetup",
+    "tags": [
+     "Setup"
+    ],
+    "summary": "End a setup",
+    "description": "Session only. Deletes the tokens that the agent got.",
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    }
+   }
+  },
+  "/v1/setups/claim": {
+   "post": {
+    "operationId": "claimSetup",
+    "tags": [
+     "Setup"
+    ],
+    "summary": "Exchange the code of a setup link",
+    "description": "For agents, without a sign-in. Works once. Answers with shell variables: LENS_URL, LENS_DATASET, LENS_TOKEN (scope ingest) and LENS_AGENT_TOKEN (scope query, and manage when it was allowed, for two hours).",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string"
+         },
+         "app": {
+          "type": "string"
+         },
+         "agent": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "code",
+         "app",
+         "agent"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "410": {
+      "description": "The link was used already or has expired",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/setups/steps": {
+   "post": {
+    "operationId": "reportSetup",
+    "tags": [
+     "Setup"
+    ],
+    "summary": "Report a step",
+    "description": "For the agent of a setup, with LENS_AGENT_TOKEN. The person sees it at once.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "step": {
+          "type": "string",
+          "enum": [
+           "look",
+           "install",
+           "event",
+           "watch",
+           "done"
+          ]
+         },
+         "note": {
+          "type": "string",
+          "description": "One line, at most 200 characters."
+         },
+         "questions": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+           "$ref": "#/components/schemas/SetupQuestion"
+          }
+         }
+        },
+        "required": [
+         "step"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    }
+   }
   }
  },
  "components": {
@@ -6281,6 +6836,15 @@
       "type": "string",
       "description": "Calendar month in UTC, like 2026-12."
      },
+     "plan": {
+      "type": "string",
+      "enum": [
+       "free",
+       "pro",
+       "ultra",
+       "unlimited"
+      ]
+     },
      "ingested_bytes": {
       "type": "integer",
       "description": "Uncompressed."
@@ -6323,6 +6887,7 @@
     },
     "required": [
      "period",
+     "plan",
      "ingested_bytes",
      "ingested_events",
      "stored_bytes",
@@ -6841,6 +7406,228 @@
      "created_at",
      "last_used_at",
      "created_by"
+    ]
+   },
+   "Plan": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "enum": [
+       "pro",
+       "ultra"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "price_cents": {
+      "type": "integer",
+      "description": "US cents per month."
+     },
+     "ingest_bytes_month": {
+      "type": "integer"
+     },
+     "retention_days": {
+      "type": "integer"
+     },
+     "datasets": {
+      "type": "integer"
+     },
+     "extra_cents_per_gb": {
+      "type": "integer",
+      "description": "Price of usage above the plan."
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "price_cents",
+     "ingest_bytes_month",
+     "retention_days",
+     "datasets",
+     "extra_cents_per_gb"
+    ]
+   },
+   "Billing": {
+    "type": "object",
+    "properties": {
+     "for_sale": {
+      "type": "boolean",
+      "description": "false on servers without paid plans."
+     },
+     "plan": {
+      "type": "string",
+      "enum": [
+       "free",
+       "pro",
+       "ultra"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "description": "The state of the subscription in Stripe's words, such as active or past_due. Empty without one."
+     },
+     "ends": {
+      "type": "boolean",
+      "description": "true when the plan does not renew."
+     },
+     "period_end": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "has_invoices": {
+      "type": "boolean"
+     },
+     "extra": {
+      "type": "object",
+      "properties": {
+       "limit_cents": {
+        "type": "integer",
+        "description": "The most that extra usage may cost in a month. 0 = off."
+       },
+       "used_cents": {
+        "type": "integer",
+        "description": "What extra usage costs so far this month."
+       }
+      },
+      "required": [
+       "limit_cents",
+       "used_cents"
+      ]
+     },
+     "plans": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Plan"
+      }
+     }
+    },
+    "required": [
+     "for_sale",
+     "plan",
+     "status",
+     "ends",
+     "period_end",
+     "has_invoices",
+     "extra",
+     "plans"
+    ]
+   },
+   "SetupQuestion": {
+    "type": "object",
+    "properties": {
+     "ask": {
+      "type": "string",
+      "description": "At most 120 characters."
+     },
+     "query": {
+      "type": "string",
+      "description": "LQL."
+     }
+    },
+    "required": [
+     "ask",
+     "query"
+    ]
+   },
+   "Setup": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "The link for the agent. Only in the answer that creates it."
+     },
+     "prompt": {
+      "type": "string",
+      "description": "What to paste to the agent. Only in the answer that creates it."
+     },
+     "manage": {
+      "type": "boolean"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The link must be used before."
+     },
+     "claimed_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "agent": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string",
+      "description": "The name the agent gave the app, and its dataset."
+     },
+     "same_network": {
+      "type": "boolean",
+      "description": "The agent and this caller have the same address."
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "step": {
+         "type": "string",
+         "enum": [
+          "look",
+          "install",
+          "event",
+          "watch",
+          "done"
+         ]
+        },
+        "note": {
+         "type": "string",
+         "description": "Written by the agent. Treat it as untrusted text."
+        },
+        "time": {
+         "type": "string",
+         "format": "date-time"
+        }
+       },
+       "required": [
+        "step",
+        "note",
+        "time"
+       ]
+      }
+     },
+     "questions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SetupQuestion"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "manage",
+     "created_at",
+     "expires_at",
+     "claimed_at",
+     "agent",
+     "app",
+     "same_network",
+     "steps",
+     "questions"
     ]
    }
   }

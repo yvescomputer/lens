@@ -128,7 +128,7 @@ func (m *meter) flush(ctx context.Context) error {
 	return err
 }
 
-// planCache remembers for a minute whether an org has limits, since every ingest asks.
+// planCache remembers the limits of an org for a minute, since every ingest asks.
 type planCache struct {
 	mu      sync.Mutex
 	ttl     time.Duration
@@ -136,35 +136,89 @@ type planCache struct {
 }
 
 type planEntry struct {
-	unlimited bool
-	until     time.Time
+	name   string
+	limits Limits
+	until  time.Time
 }
 
 func (a *API) limits(ctx context.Context, orgID string) (Limits, error) {
+	e, err := a.planOf(ctx, orgID)
+	return e.limits, err
+}
+
+// PlanChanged makes the next request read the limits of the org again.
+func (a *API) PlanChanged(orgID string) {
+	a.plans.mu.Lock()
+	defer a.plans.mu.Unlock()
+	delete(a.plans.entries, orgID)
+}
+
+func (a *API) planOf(ctx context.Context, orgID string) (planEntry, error) {
 	a.plans.mu.Lock()
 	entry, ok := a.plans.entries[orgID]
 	a.plans.mu.Unlock()
-	if !ok || a.now().After(entry.until) {
-		unlimited, err := a.unlimited(ctx, orgID)
-		if err != nil {
-			return Limits{}, err
-		}
-		entry = planEntry{unlimited, a.now().Add(a.plans.ttl)}
-		a.plans.mu.Lock()
-		if a.plans.entries == nil || len(a.plans.entries) > 10_000 {
-			a.plans.entries = map[string]planEntry{}
-		}
-		a.plans.entries[orgID] = entry
-		a.plans.mu.Unlock()
+	if ok && !a.now().After(entry.until) {
+		return entry, nil
 	}
-	if entry.unlimited {
-		return Limits{}, nil
+	name, limits, err := a.readLimits(ctx, orgID)
+	if err != nil {
+		return planEntry{}, err
 	}
-	l := Limits{RetentionDays: &a.cfg.FreeRetentionDays, Datasets: &a.cfg.FreeDatasets}
+	now := a.now().UTC()
+	entry = planEntry{name, limits, now.Add(a.plans.ttl)}
+	// Allowances belong to a calendar month, so nothing is remembered across its end.
+	if next := nextMonth(now); entry.until.After(next) {
+		entry.until = next
+	}
+	a.plans.mu.Lock()
+	defer a.plans.mu.Unlock()
+	if a.plans.entries == nil || len(a.plans.entries) > 10_000 {
+		a.plans.entries = map[string]planEntry{}
+	}
+	a.plans.entries[orgID] = entry
+	return entry, nil
+}
+
+func (a *API) readLimits(ctx context.Context, orgID string) (string, Limits, error) {
+	unlimited, err := a.unlimited(ctx, orgID)
+	if err != nil || unlimited {
+		return "unlimited", Limits{}, err
+	}
+	name, l := "free", Limits{RetentionDays: &a.cfg.FreeRetentionDays, Datasets: &a.cfg.FreeDatasets}
 	if a.cfg.FreeIngestBytes > 0 {
 		l.IngestBytesMonth = &a.cfg.FreeIngestBytes
 	}
-	return l, nil
+	if a.plan == nil {
+		return name, l, nil
+	}
+	p, err := a.plan(ctx, orgID)
+	if err != nil || p == nil {
+		return name, l, err
+	}
+	// A plan never gives less than the free one.
+	if l.IngestBytesMonth != nil {
+		l.IngestBytesMonth = new(max(*l.IngestBytesMonth, p.IngestBytes))
+	}
+	l.RetentionDays, l.Datasets = new(max(*l.RetentionDays, p.RetentionDays)), new(max(*l.Datasets, p.Datasets))
+	return p.Name, l, nil
+}
+
+func nextMonth(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+}
+
+// UsedBytes returns what an org has sent in a month such as 2026-12.
+func (a *API) UsedBytes(ctx context.Context, orgID, period string) (int64, error) {
+	if period == a.usage.period() {
+		used, _, err := a.usage.get(ctx, orgID)
+		return used, err
+	}
+	var used int64
+	err := a.db.QueryRowContext(ctx, `SELECT bytes FROM usage WHERE org_id=? AND period=?`, orgID, period).Scan(&used)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return used, err
 }
 
 func (a *API) Usage(ctx context.Context, p *core.Principal) (*Usage, error) {
@@ -172,10 +226,11 @@ func (a *API) Usage(ctx context.Context, p *core.Principal) (*Usage, error) {
 		return nil, err
 	}
 	u := &Usage{Period: a.usage.period()}
-	var err error
-	if u.Limits, err = a.limits(ctx, p.OrgID); err != nil {
+	plan, err := a.planOf(ctx, p.OrgID)
+	if err != nil {
 		return nil, err
 	}
+	u.Plan, u.Limits = plan.name, plan.limits
 	if u.IngestedBytes, u.IngestedEvents, err = a.usage.get(ctx, p.OrgID); err != nil {
 		return nil, err
 	}
@@ -201,10 +256,11 @@ func (a *API) diskFull() error {
 }
 
 func (a *API) quotaExceeded(limit int64) error {
-	now := a.now().UTC()
-	next := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-	return core.Errorf(403, "quota_exceeded", fmt.Sprintf("This organisation has used its %.3g GB of ingest for this month.", float64(limit)/1e9),
-		"Do not retry. Ingest opens again on "+next.Format(time.DateOnly)+". Raising log levels or sampling lowers the volume.")
+	hint := "Do not retry. Ingest opens again on " + nextMonth(a.now().UTC()).Format(time.DateOnly) + ". Raising log levels or sampling lowers the volume."
+	if a.plan != nil {
+		hint += " An owner can get more at once under Settings, Plan."
+	}
+	return core.Errorf(403, "quota_exceeded", fmt.Sprintf("This organisation has used its %.4g GB of ingest for this month.", float64(limit)/1e9), hint)
 }
 
 // mayIngest refuses callers whose events could not be stored whatever they send.

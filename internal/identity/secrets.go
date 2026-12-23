@@ -20,6 +20,7 @@ const (
 	prefixChallenge = "lensc_"
 	prefixReset     = "lensp_"
 	prefixInvite    = "lensi_"
+	prefixSetup     = "lenst_"
 	prefixRequest   = "req_"
 )
 

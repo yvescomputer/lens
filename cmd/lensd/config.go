@@ -24,6 +24,8 @@ type config struct {
 	freeIngestBytes, maxDiskBytes     int64
 	freeRetentionDays, freeDatasets   int
 	queryMemoryMB, queryThreads       int
+	stripeKey, stripeWebhookSecret    string
+	stripeURL                         string // tests only
 }
 
 func loadConfig() (config, error) {
@@ -66,6 +68,8 @@ func loadConfig() (config, error) {
 		freeRetentionDays:   int(number("LENS_FREE_RETENTION_DAYS", 30, 1)),
 		freeDatasets:        int(number("LENS_FREE_DATASETS", 20, 1)),
 		maxDiskBytes:        int64(number("LENS_MAX_DISK_GB", 60, 0) * 1e9),
+		stripeKey:           text("LENS_STRIPE_KEY", ""),
+		stripeWebhookSecret: text("LENS_STRIPE_WEBHOOK_SECRET", ""),
 		queryMemoryMB:       int(number("LENS_QUERY_MEMORY_MB", 2048, 64)),
 		queryThreads:        int(number("LENS_QUERY_THREADS", float64(max(1, runtime.GOMAXPROCS(0)/2)), 1)),
 	}
@@ -74,6 +78,9 @@ func loadConfig() (config, error) {
 		errs = append(errs, errors.New("LENS_ROOT_KEY_FILE is not set; create a key with: lensd keygen <file>"))
 	} else if inside(c.data, c.rootKeyFile) {
 		errs = append(errs, errors.New("LENS_ROOT_KEY_FILE must be outside LENS_DATA, or a copy of the data would include its key"))
+	}
+	if (c.stripeKey == "") != (c.stripeWebhookSecret == "") {
+		errs = append(errs, errors.New("LENS_STRIPE_KEY and LENS_STRIPE_WEBHOOK_SECRET belong together"))
 	}
 	if (c.tlsCert == "") != (c.tlsKey == "") {
 		errs = append(errs, errors.New("LENS_TLS_CERT and LENS_TLS_KEY belong together"))

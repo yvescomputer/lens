@@ -532,3 +532,50 @@ func TestMarkdownCells(t *testing.T) {
 		}
 	}
 }
+
+func TestPaidPlans(t *testing.T) {
+	var plan *core.Plan
+	h := newHarness(t, func(d *Deps) {
+		d.Config.FreeIngestBytes = 10
+		d.Plan = func(_ context.Context, org string) (*core.Plan, error) {
+			if org != "org_a" {
+				return nil, nil
+			}
+			return plan, nil
+		}
+	})
+	event := `{"message":"0123456789"}`
+	h.wants("ingest", "POST", "/v1/ingest/web", event, 403, "quota_exceeded")
+	if !strings.Contains(h.do("ingest", "POST", "/v1/ingest/web", event).Body.String(), "Settings, Plan") {
+		t.Error("the error does not say how to get more")
+	}
+	plan = &core.Plan{Name: "pro", IngestBytes: 1000, RetentionDays: 90, Datasets: 200}
+	h.wants("ingest", "POST", "/v1/ingest/web", event, 403, "quota_exceeded") // remembered for a minute
+	h.api.PlanChanged("org_a")
+	h.must(200, "ingest", "POST", "/v1/ingest/web", event)
+	u := h.must(200, "query", "GET", "/v1/usage", "")
+	if l := u["limits"].(map[string]any); u["plan"] != "pro" || l["ingest_bytes_month"] != 1000.0 || l["retention_days"] != 90.0 || l["datasets"] != 200.0 {
+		t.Errorf("%v", u)
+	}
+	h.must(200, "owner", "PATCH", "/v1/datasets/web", `{"retention_days":90}`)
+	kept := func() int {
+		h.api.PlanChanged("org_a")
+		if err := h.api.enforceRetention(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return h.engine.retained[0].RetentionDays
+	}
+	if n := kept(); n != 90 {
+		t.Errorf("kept %d days", n)
+	}
+	plan = nil // it ended, and the time after it too
+	if n := kept(); n != 30 {
+		t.Errorf("kept %d days", n)
+	}
+	if ds := h.must(200, "owner", "GET", "/v1/datasets/web", ""); ds["retention_days"] != 90.0 {
+		t.Errorf("a new plan should bring the old setting back: %v", ds)
+	}
+	if n, err := h.api.UsedBytes(context.Background(), "org_a", "2026-11"); n != 0 || err != nil {
+		t.Errorf("%d %v", n, err)
+	}
+}

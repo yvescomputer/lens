@@ -56,7 +56,7 @@ func (s *Service) cleanup(ctx context.Context) error {
 	s.limits.sweep()
 	now := s.cfg.Now()
 	at := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
-	errs := []error{s.processDeletions(ctx), s.trimAudit(ctx)}
+	errs := []error{s.processDeletions(ctx), s.trimAudit(ctx), s.cleanSetups(ctx)}
 	for _, q := range []struct {
 		sql  string
 		args []any

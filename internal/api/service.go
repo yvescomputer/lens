@@ -116,6 +116,7 @@ type Limits struct {
 
 type Usage struct {
 	Period         string `json:"period"` // "2026-12", UTC
+	Plan           string `json:"plan"`   // free|pro|ultra|unlimited
 	IngestedBytes  int64  `json:"ingested_bytes"`
 	IngestedEvents int64  `json:"ingested_events"`
 	StoredBytes    int64  `json:"stored_bytes"`

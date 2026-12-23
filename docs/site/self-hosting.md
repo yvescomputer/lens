@@ -91,6 +91,7 @@ The folder `deploy/` in the repository has a compose file and notes for running 
 | `LENS_MAIL_MODE` | `log` | `ses` sends mail, `log` prints it to the log |
 | `LENS_MAIL_FROM` | none | sender, like `Lens <lens@example.com>` |
 | `LENS_SES_CONFIGURATION_SET` | none | optional |
+| `LENS_STRIPE_KEY`, `LENS_STRIPE_WEBHOOK_SECRET` | none | sell the paid plans of the hosted Lens. [The licence](https://github.com/yvescomputer/lens/blob/main/LICENSE) allows this only to its owner |
 | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | none | for Amazon SES |
 
 With `LENS_MAIL_MODE=log`, sign-up codes and alerts appear only in the server's log. That is fine for one person, and wrong for a server that others use: anyone who can read that log can read the codes.

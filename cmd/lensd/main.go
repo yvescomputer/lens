@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/yvescomputer/lens/internal/billing"
 	"github.com/yvescomputer/lens/internal/identity"
 	"github.com/yvescomputer/lens/internal/keys"
 	"github.com/yvescomputer/lens/internal/store"
@@ -33,6 +34,7 @@ const usage = `Usage: lensd [command]
   backup <file>                      write an encrypted snapshot while the server runs, "-" for stdout
   restore <file>                     unpack a snapshot into an empty LENS_DATA, "-" for stdin
   rotate-key <new file>              move every key to a new root key; stop the server first
+  stripe-setup                       create the paid plans in the Stripe account of LENS_STRIPE_KEY
   healthcheck                        exit 0 when the server at LENS_LISTEN is healthy
   version                            print the version
 
@@ -84,6 +86,12 @@ func command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		return restoreFrom(ctx, args[1], in)
 	case name == "rotate-key" && len(args) == 2:
 		return rotateKey(ctx, args[1], out)
+	case name == "stripe-setup" && len(args) == 1:
+		key, origin := strings.TrimSpace(os.Getenv("LENS_STRIPE_KEY")), strings.TrimRight(strings.TrimSpace(os.Getenv("LENS_ORIGIN")), "/")
+		if key == "" || !strings.HasPrefix(origin, "https://") {
+			return errors.New("set LENS_STRIPE_KEY and the public LENS_ORIGIN, such as https://lens.example.com")
+		}
+		return billing.Setup(ctx, &billing.Stripe{Key: key}, origin, out)
 	case name == "healthcheck" && len(args) == 1:
 		return healthcheck(ctx)
 	case (name == "version" || name == "--version") && len(args) == 1:
