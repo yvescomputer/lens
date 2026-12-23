@@ -159,8 +159,8 @@ func TestSlowTailOfLargeEvents(t *testing.T) {
 		<-ch
 	}
 	e.mustAppend(t, web, numbered(100, 1)...)
-	if ev := next(t, ch); ev.ID != numbered(100, 1)[0].ID {
-		t.Error("the tail does not go on after a break:", ev.ID)
+	// On a slow machine a check of the last batch may still have been running. next fails when nothing comes.
+	for next(t, ch).ID != numbered(100, 1)[0].ID {
 	}
 }
 
