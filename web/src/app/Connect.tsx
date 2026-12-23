@@ -7,26 +7,33 @@ import { clock } from '../lib/time'
 import { sourceText } from '../lql/edit'
 import { A, navigate, useSearch } from '../router'
 import { Code, CopyButton, Field, Problem, Tabs } from '../ui'
+import Setup from './Setup'
 import { AGENTS, APPS, NO_TOKEN, type Snippet } from './snippets'
 import './connect.css'
 
+const KINDS = ['setup', 'app', 'agent'] as const
+
 export default function Connect({ kind }: { kind: string }) {
-  const agent = kind === 'agent'
-  useTitle(agent ? 'Connect an agent' : 'Connect an app')
+  const shown = KINDS.find((k) => k === kind) ?? 'setup'
+  useTitle(shown === 'agent' ? 'Connect an agent' : 'Connect an app')
   return (
-    <div className="page connect">
-      <div className="page-head">
-        <h1>Connect</h1>
+    <>
+      <div className="connect-tabs">
         <Tabs
-          label="What do you want to connect?"
+          label="How do you want to connect?"
           className="tabs big"
-          value={agent ? 'agent' : 'app'}
-          options={[['app', <>An app <small>sends logs</small></>], ['agent', <>An agent <small>reads logs</small></>]]}
-          onChange={(k) => navigate(`/app/connect/${k}`, { replace: true })}
+          value={shown}
+          options={[['setup', 'Let your agent do it'], ['app', 'Do it yourself'], ['agent', 'Only read logs']]}
+          onChange={(k) => navigate(k === 'setup' ? '/app/connect' : `/app/connect/${k}`, { replace: true })}
         />
       </div>
-      {agent ? <Agent /> : <App />}
-    </div>
+      {shown === 'setup' ? <Setup /> : (
+        <div className="page connect">
+          <h1 className="sr">{shown === 'agent' ? 'Connect an agent' : 'Connect an app'}</h1>
+          {shown === 'agent' ? <Agent /> : <App />}
+        </div>
+      )}
+    </>
   )
 }
 

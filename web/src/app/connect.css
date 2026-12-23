@@ -8,11 +8,13 @@
   font-size: 13px;
   font-weight: 400;
 }
-.connect .page-head {
-  justify-content: flex-start;
-  gap: 8px 44px;
-  margin-bottom: 0;
-  border-bottom: 1px solid var(--line);
+.connect-tabs {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 14px 24px 0;
+}
+.connect {
+  padding-top: 0;
 }
 .connect-body {
   display: grid;
@@ -129,5 +131,18 @@
   .steps > li > h2::before {
     content: counter(step) '. ';
     color: var(--ink-3);
+  }
+}
+@media (max-width: 760px) {
+  .connect-tabs {
+    padding-inline: 14px;
+  }
+  .connect-tabs .tabs {
+    gap: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .connect-tabs button {
+    font-size: 13px;
   }
 }

@@ -20,3 +20,8 @@ test('search marks the letters and their line', () => {
   expect(Math.max(...lit.slice(128, 256))).toBe(0)
   expect(search(pack(['a'], ['b']), '').some(Boolean)).toBe(false)
 })
+
+test('breaks a word only when nothing else fits', () => {
+  expect(setLarge('First log', 250, 280).lines).toEqual(['First', 'log'])
+  expect(setLarge('Finishing up', 250, 280, 0.25).lines).toEqual(['Finishing', 'up'])
+})

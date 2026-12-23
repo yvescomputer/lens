@@ -3,8 +3,8 @@
 // The page works without any of this, see Landing.tsx.
 import { Field, type Scene } from './field'
 
-const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
-const mix = (a: number, b: number, t: number) => a + (b - a) * t
+export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 /** 0 before a, 1 after b, smooth in between. */
 export const ramp = (x: number, a: number, b: number) => {
   const t = clamp((x - a) / (b - a))
@@ -23,7 +23,7 @@ type Point = { x: number; y: number }
 const SMALL = 'button, a, p, input, .copy, .site-head'
 
 /** Something that follows its target like a weight on a spring. */
-class Spring {
+export class Spring {
   v = 0
   constructor(public x: number, private stiff: number) {}
   to(target: number, dt: number) {
@@ -39,7 +39,7 @@ class Spring {
 }
 
 /** Follows the pointer over an element. Gives nothing while Loupe should mind their own business. */
-function watch(root: HTMLElement, screen: HTMLElement) {
+export function watch(root: HTMLElement, screen: HTMLElement) {
   let at: Point | undefined
   let seen = -1e9
   let touch = false
@@ -68,7 +68,7 @@ function watch(root: HTMLElement, screen: HTMLElement) {
 }
 
 /** Runs `frame` while the element is on the screen, and `measure` when its size changes. */
-function run(screen: HTMLElement, field: Field, measure: () => void, frame: (time: number, dt: number) => void) {
+export function run(screen: HTMLElement, field: Field, measure: () => void, frame: (time: number, dt: number) => void) {
   let id = 0
   let last = 0
   let near = true
@@ -123,8 +123,9 @@ function dot(font: string): { x: number; y: number; r: number } {
 const TIGHT = 0.545 // from one letter to the next in the headline, in em
 
 /** Breaks a text into the lines that let it be as large as possible. It breaks inside of a word only when that helps a lot. */
-export function setLarge(text: string, width: number, height: number): { size: number; lines: string[] } {
+export function setLarge(text: string, width: number, height: number, broken = 0.55): { size: number; lines: string[] } {
   let best = { size: 0, lines: [text] }
+  let most = 0
   const parts = text.match(/[^\s._/-]+[._/-]*\s*|[._/-]+\s*/g) ?? [text]
   const longest = Math.max(...parts.map((p) => p.trim().length))
   for (let per = 1; per <= text.length; per++) {
@@ -139,14 +140,17 @@ export function setLarge(text: string, width: number, height: number): { size: n
     // One more letter for the full stop.
     const widest = Math.max(...set.map((l, i) => l.length + (i === set.length - 1 ? 1 : 0)))
     const size = Math.min(width / (widest * TIGHT), height / (set.length * 0.93))
-    if (size * (per < longest ? 0.55 : 1) > best.size) best = { size, lines: set }
+    const worth = size * (per < longest ? broken : 1)
+    if (worth <= most) continue
+    most = worth
+    best = { size, lines: set }
   }
   return best
 }
 
 /** Draws what the visitor typed where the headline was. Returns the full stop. */
-function engraveTyped(c: CanvasRenderingContext2D, text: string, box: { x: number; y: number; width: number; height: number }): [number, number, number] {
-  const { size, lines } = setLarge(text, box.width, box.height)
+export function engraveTyped(c: CanvasRenderingContext2D, text: string, box: { x: number; y: number; width: number; height: number }, broken?: number): [number, number, number] {
+  const { size, lines } = setLarge(text, box.width, box.height, broken)
   const font = `700 ${size}px "Commit Mono", monospace`
   c.font = font
   c.fillStyle = '#f00'
@@ -196,13 +200,13 @@ const clear = (c: CanvasRenderingContext2D, el: Element | null, origin: DOMRect,
   c.fillRect(box.left - origin.left - room, box.top - origin.top - room * 0.6, box.width + room * 2, box.height + room * 1.2)
 }
 
-const smallCell = (width: number) => (width < 700 ? 3.1 : clamp(width / 420, 3.4, 5))
-const BLINK = (time: number) => {
+export const smallCell = (width: number) => (width < 700 ? 3.1 : clamp(width / 420, 3.4, 5))
+export const BLINK = (time: number) => {
   const t = time % 4.6
   return t > 4.4 ? Math.abs(t - 4.5) / 0.1 : 1
 }
 
-function still(field: Field, cell: number): Scene {
+export function still(field: Field, cell: number): Scene {
   return {
     time: 0, print: 1, cell, cellBig: cell, stop: [0, 0, 0], anchor: [0, 0], zoom: 1, zoomEnd: 1, focus: 0, travel: 0, bend: [0, 0], exit: 0, shocks: [], hole: [0, 0, 0, 0], wall: 0, wipe: 0,
     cipher: false, loupe: [field.width / 2, field.height / 2, 5, 0], gaze: [0, 0], sway: 0, blink: 1, show: 1,
@@ -210,7 +214,7 @@ function still(field: Field, cell: number): Scene {
 }
 
 /** Clicks throw waves through the letters. */
-function waves(screen: HTMLElement) {
+export function waves(screen: HTMLElement) {
   let all: { x: number; y: number; at: number }[] = []
   const add = (x: number, y: number) => { all = [...all.slice(-2), { x, y, at: performance.now() }] }
   const down = (e: PointerEvent) => {
@@ -461,7 +465,7 @@ const FAR = 0.012
 /** The width of a letter on the wall of the tunnel, see failures() in shader.ts. */
 const WIDE = ((Math.PI * 2) / 128) * (0.6 / 1.4)
 
-const inside = (p: Point, [a, b, c, d]: readonly [number, number, number, number], room: number) =>
+export const inside = (p: Point, [a, b, c, d]: readonly [number, number, number, number], room: number) =>
   p.x > a - room && p.x < c + room && p.y > b - room && p.y < d + room
 
 /** A field of unreadable letters. Under the glass they are logs. */

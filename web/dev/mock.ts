@@ -1,11 +1,13 @@
 // The Lens API in memory, for `pnpm dev` and the browser tests. Sign in with any email and
 // password; the code is always 123456. The address new@example.com has no data yet.
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Connect } from 'vite'
-import { ApiError, type Dashboard, type LogEvent, type LogSource, type Monitor, type NewToken, type SavedQuery, type Token } from '../src/api'
+import { ApiError, type Dashboard, type LogEvent, type LogSource, type Monitor, type NewToken, type SavedQuery, type Setup, type SetupStep, type Token } from '../src/api'
 import { INCIDENT_MS, random, sampleLogs } from '../src/demo/data'
 import { MemorySource } from '../src/demo/source'
 import { statOf } from '../src/charts/model'
+import { PLANS } from '../src/lib/plans'
 import { duration } from '../src/lib/time'
 import { source as datasetOf } from '../src/lql/edit'
 
@@ -44,6 +46,8 @@ class World {
   invites: Body[] = []
   grants: Body[] = []
   audit: Body[] = []
+  setups: Setup[] = []
+  billing = { plan: 'free' as 'free' | 'pro' | 'ultra', limit: 0 }
   sessions: Body[]
   members: Body[]
   user: Body
@@ -110,6 +114,17 @@ class World {
   }
 }
 
+const GB = 1e9
+const planLimits = (w: World) => {
+  const p = plans.find((x) => x.id === w.billing.plan)!
+  return { ingest_bytes_month: p.ingest_bytes_month, retention_days: p.retention_days, datasets: p.datasets }
+}
+const plans = PLANS.map((p) => ({ id: p.id, name: p.name, price_cents: Math.round(p.price * 100), ingest_bytes_month: p.gb * GB, retention_days: p.days, datasets: p.id === 'free' ? 20 : p.id === 'pro' ? 200 : 1000, extra_cents_per_gb: Math.round(p.extra * 100) }))
+const bill = (w: World) => ({
+  for_sale: true, plan: w.billing.plan, status: w.billing.plan === 'free' ? '' : 'active', ends: false, period_end: w.billing.plan === 'free' ? null : iso(-2e9),
+  has_invoices: w.billing.plan !== 'free', extra: { limit_cents: w.billing.limit, used_cents: 0 }, plans,
+})
+
 const session = (w: World) => ({ status: 'ok', user: w.user, orgs: [w.org] })
 
 async function check(w: World, m: Monitor) {
@@ -164,7 +179,37 @@ const routes: Record<string, Handler> = {
     const at = world.audit.findIndex((a) => a.id === query.get('before')) + 1
     return { items: world.audit.slice(at, at + Number(query.get('limit') ?? 50)) }
   },
-  'GET /v1/usage': ({ world }) => ({ period: iso().slice(0, 7), ingested_bytes: world.datasets.size ? 1.84e9 : 0, ingested_events: world.datasets.size ? 4_310_000 : 0, stored_bytes: world.datasets.size ? 1.21e8 : 0, limits: { ingest_bytes_month: 5e9, retention_days: 30, datasets: 20 } }),
+  'GET /v1/usage': ({ world }) => ({ plan: world.billing.plan, period: iso().slice(0, 7), ingested_bytes: world.datasets.size ? 1.84e9 : 0, ingested_events: world.datasets.size ? 4_310_000 : 0, stored_bytes: world.datasets.size ? 1.21e8 : 0, limits: planLimits(world) }),
+  'GET /v1/billing': ({ world }) => bill(world),
+  'POST /v1/billing/checkout': ({ world, body }) => {
+    world.billing.plan = body.plan
+    return { url: `/app/settings/plan?paid=${body.plan}` }
+  },
+  'POST /v1/billing/plan': ({ world, body }) => {
+    world.billing.plan = body.plan
+    return bill(world)
+  },
+  'POST /v1/billing/portal': () => ({ url: '/app/settings/plan?back' }),
+  'PUT /v1/billing/extra': ({ world, body }) => {
+    world.billing.limit = body.limit_cents
+    return bill(world)
+  },
+  'GET /v1/setups': ({ world }) => ({ items: world.setups.map(({ url: _, prompt: __, ...s }) => s) }),
+  'POST /v1/setups': ({ world, body }) => {
+    const url = `http://127.0.0.1/setup/${secret('lenst_')}`
+    const s: Setup = { id: id('set'), url, prompt: `Set up Lens in this project. Read https://lens.yves.computer${new URL(url).pathname} and follow it.`, manage: !!body.manage, created_at: iso(), expires_at: iso(-18e5), claimed_at: null, agent: '', app: '', same_network: true, steps: [], questions: [] }
+    world.setups.unshift(s)
+    return s
+  },
+  'DELETE /v1/setups/:id': ({ world, id }) => drop(world.setups, id),
+  // What the agent calls. The real ones take a code and a token, here it is the newest setup.
+  'POST /v1/setups/claim': ({ world, body }) => void Object.assign(world.setups[0]!, { claimed_at: iso(), agent: body.agent, app: body.app, same_network: body.same_network ?? true }),
+  'POST /v1/setups/steps': ({ world, body }) => {
+    const s = world.setups[0]!
+    s.steps.push({ step: body.step as SetupStep, note: body.note, time: iso() })
+    if (body.questions) s.questions = body.questions
+    return { status: 'ok' }
+  },
   'GET /v1/oauth/grants': ({ world }) => ({ items: world.grants }),
   'DELETE /v1/oauth/grants/:id': ({ world, id }) => drop(world.grants as { id: string }[], id),
   'GET /v1/oauth/requests/:id': ({ id }) => (id === 'gone' ? fail(404, 'not_found', 'This request has expired.', 'Start again in the app.') : { client_name: 'Claude Code', redirect_uri: 'http://127.0.0.1:41799/callback', redirect_host: '127.0.0.1:41799', scopes: ['query', 'manage'], org_id: 'org_shop', expires_at: iso(-6e5) }),
@@ -279,6 +324,10 @@ export function createMock(): Connect.NextHandleFunction {
   }
   return (req, res, next) => {
     const url = new URL(req.url ?? '/', 'http://mock')
+    if (url.pathname.startsWith('/setup/')) {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8')
+      return void res.end(readFileSync(new URL('../../internal/identity/setup.md', import.meta.url), 'utf8').replaceAll('{{ORIGIN}}', 'https://lens.yves.computer').replace(/\{\{\w+\}\}/g, ''))
+    }
     if (!url.pathname.startsWith('/v1/')) return next()
     const answer = (status: number, body?: unknown) => {
       res.statusCode = body === undefined ? 204 : status

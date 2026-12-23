@@ -219,6 +219,7 @@ export interface Monitor extends MonitorInput {
   state: 'ok' | 'firing' | 'error' | 'pending'
   last_value: number | null
   last_checked_at: string | null
+  created_at?: string
   last_error?: string
   state_since?: string | null
   /** Only for one monitor at a time, and only for those who may change it. */
@@ -239,13 +240,54 @@ export interface MonitorCheck {
   notified?: boolean
 }
 
+export type PlanId = 'free' | 'pro' | 'ultra'
+
 export interface Usage {
   period: string
+  /** 'unlimited' on servers without a quota. Servers that sell nothing say 'free'. */
+  plan: PlanId | 'unlimited'
   ingested_bytes: number
   ingested_events: number
   stored_bytes: number
   /** null means no limit. */
   limits: { ingest_bytes_month: number | null; retention_days: number | null; datasets: number | null }
+}
+
+export interface Billing {
+  /** This server sells plans. */
+  for_sale: boolean
+  plan: PlanId
+  /** What Stripe says about the subscription, for example active or past_due. '' without one. */
+  status: string
+  /** The plan ends with the paid period. */
+  ends: boolean
+  period_end: string | null
+  has_invoices: boolean
+  /** limit_cents 0 means that nothing above the plan is taken or charged. */
+  extra: { limit_cents: number; used_cents: number }
+  plans: { id: PlanId; name: string; price_cents: number; ingest_bytes_month: number; retention_days: number; datasets: number; extra_cents_per_gb: number }[]
+}
+
+export type SetupStep = 'look' | 'install' | 'event' | 'watch' | 'done'
+
+/** A project that the person's own agent connects. Notes, names and questions are what the agent wrote. */
+export interface Setup {
+  id: string
+  /** Only in the answer that creates it. */
+  url?: string
+  prompt?: string
+  /** The agent may create monitors and dashboards. */
+  manage: boolean
+  created_at: string
+  expires_at: string
+  claimed_at: string | null
+  agent: string
+  /** Also the name of the dataset. */
+  app: string
+  /** The agent was on the same network as this browser. */
+  same_network: boolean
+  steps: { step: SetupStep; note: string; time: string }[]
+  questions: { ask: string; query: string }[]
 }
 
 export interface OAuthRequest {
@@ -425,6 +467,18 @@ export class Client implements LogSource {
   revokeToken = (id: string) => this.json<void>(`/v1/tokens/${enc(id)}`, { method: 'DELETE' })
   audit = (before?: string, limit = 50, signal?: AbortSignal) => this.items<AuditEntry>('/v1/audit', { query: { limit, before }, signal })
   usage = (signal?: AbortSignal) => this.json<Usage>('/v1/usage', { signal })
+
+  // Plan. The answers with a url lead to Stripe.
+  billing = (refresh = false, signal?: AbortSignal) => this.json<Billing>('/v1/billing', { query: refresh ? { refresh: 1 } : {}, signal })
+  checkout = (plan: PlanId) => this.json<{ url: string }>('/v1/billing/checkout', { body: { plan } })
+  changePlan = (plan: PlanId) => this.json<Billing>('/v1/billing/plan', { body: { plan } })
+  billingPortal = () => this.json<{ url: string }>('/v1/billing/portal', { method: 'POST' })
+  setExtra = (limit_cents: number) => this.json<Billing>('/v1/billing/extra', { method: 'PUT', body: { limit_cents } })
+
+  // Setup by an agent
+  setups = (signal?: AbortSignal) => this.items<Setup>('/v1/setups', { signal })
+  startSetup = (manage: boolean) => this.json<Setup>('/v1/setups', { body: { manage } })
+  endSetup = (id: string) => this.json<void>(`/v1/setups/${enc(id)}`, { method: 'DELETE' })
 
   // OAuth and device consent
   oauthRequest = (id: string, signal?: AbortSignal) => this.json<OAuthRequest>(`/v1/oauth/requests/${enc(id)}`, { signal })
