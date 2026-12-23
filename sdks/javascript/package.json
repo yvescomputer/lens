@@ -1,0 +1,169 @@
+{
+  "name": "@yvescomputer/lens",
+  "version": "0.1.0",
+  "description": "Logs, spans and errors for Lens, the open source log platform. No dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yvescomputer/lens.git",
+    "directory": "sdks/javascript"
+  },
+  "homepage": "https://lens.yves.computer",
+  "bugs": "https://github.com/yvescomputer/lens/issues",
+  "keywords": [
+    "logging",
+    "logs",
+    "observability",
+    "tracing",
+    "nextjs",
+    "convex",
+    "pino",
+    "winston",
+    "opentelemetry"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./next": {
+      "import": {
+        "types": "./dist/next.d.mts",
+        "default": "./dist/next.mjs"
+      },
+      "require": {
+        "types": "./dist/next.d.cts",
+        "default": "./dist/next.cjs"
+      }
+    },
+    "./browser": {
+      "import": {
+        "types": "./dist/browser.d.mts",
+        "default": "./dist/browser.mjs"
+      },
+      "require": {
+        "types": "./dist/browser.d.cts",
+        "default": "./dist/browser.cjs"
+      }
+    },
+    "./console": {
+      "import": {
+        "types": "./dist/console.d.mts",
+        "default": "./dist/console.mjs"
+      },
+      "require": {
+        "types": "./dist/console.d.cts",
+        "default": "./dist/console.cjs"
+      }
+    },
+    "./pino": {
+      "import": {
+        "types": "./dist/pino.d.mts",
+        "default": "./dist/pino.mjs"
+      },
+      "require": {
+        "types": "./dist/pino.d.cts",
+        "default": "./dist/pino.cjs"
+      }
+    },
+    "./winston": {
+      "import": {
+        "types": "./dist/winston.d.mts",
+        "default": "./dist/winston.mjs"
+      },
+      "require": {
+        "types": "./dist/winston.d.cts",
+        "default": "./dist/winston.cjs"
+      }
+    },
+    "./otel": {
+      "import": {
+        "types": "./dist/otel.d.mts",
+        "default": "./dist/otel.mjs"
+      },
+      "require": {
+        "types": "./dist/otel.d.cts",
+        "default": "./dist/otel.cjs"
+      }
+    },
+    "./convex": {
+      "import": {
+        "types": "./dist/convex.d.mts",
+        "default": "./dist/convex.mjs"
+      },
+      "require": {
+        "types": "./dist/convex.d.cts",
+        "default": "./dist/convex.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "next": [
+        "./dist/next.d.cts"
+      ],
+      "browser": [
+        "./dist/browser.d.cts"
+      ],
+      "console": [
+        "./dist/console.d.cts"
+      ],
+      "pino": [
+        "./dist/pino.d.cts"
+      ],
+      "winston": [
+        "./dist/winston.d.cts"
+      ],
+      "otel": [
+        "./dist/otel.d.cts"
+      ],
+      "convex": [
+        "./dist/convex.d.cts"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20.16"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/*.test.mjs'",
+    "test:bun": "bun test ./test/conformance.test.mjs ./test/core.test.mjs",
+    "load": "node test/load.mjs",
+    "prepack": "npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-logs": "^3.2.0",
+    "@opentelemetry/sdk-trace": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "pino": "^10.4.0",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.11",
+    "typescript": "^7.1.2",
+    "winston": "^3.19.0"
+  }
+}

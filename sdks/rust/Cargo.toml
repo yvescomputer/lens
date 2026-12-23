@@ -1,0 +1,33 @@
+[package]
+name = "lens-logs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Send structured logs to Lens, directly or from tracing"
+license = "MIT"
+repository = "https://github.com/yvescomputer/lens"
+readme = "README.md"
+keywords = ["logging", "tracing", "logs", "observability"]
+categories = ["development-tools::debugging"]
+include = ["src", "README.md", "LICENSE"]
+
+[lib]
+name = "lens_logs"
+
+[features]
+default = ["tracing"]
+# The tracing-subscriber layer.
+tracing = ["dep:tracing-core", "dep:tracing-subscriber"]
+
+[dependencies]
+fastrand = "2.5.0"
+flate2 = "1.1.11"
+serde = "1.0.230"
+serde_json = "1.0.157"
+tracing-core = { version = "0.1.37", optional = true }
+tracing-subscriber = { version = "0.3.24", optional = true, default-features = false, features = ["registry", "std"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+tracing = "0.1.45"

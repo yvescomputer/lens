@@ -1,0 +1,51 @@
+import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react'
+
+const listeners = new Set<() => void>()
+const notify = () => listeners.forEach((l) => l())
+addEventListener('popstate', notify)
+
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
+
+/** `path?query` of the current page. */
+export const useLocation = () => useSyncExternalStore(subscribe, () => location.pathname + location.search)
+export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname)
+export const useSearch = () => useSyncExternalStore(subscribe, () => location.search)
+
+export function navigate(to: string, { replace = false, keepScroll = false } = {}): void {
+  if (to === location.pathname + location.search + location.hash) return
+  const pathBefore = location.pathname
+  history[replace ? 'replaceState' : 'pushState'](null, '', to)
+  notify()
+  if (!keepScroll && location.pathname !== pathBefore) {
+    scrollTo(0, 0)
+    // Screen readers and the keyboard continue at the new page, not at the clicked link.
+    requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true }))
+  }
+}
+
+/** Only same-origin paths, so ?next= cannot send anyone elsewhere. */
+export function safePath(to: string | null, fallback = '/app'): string {
+  if (!to) return fallback
+  try {
+    const url = new URL(to, location.origin)
+    return url.origin === location.origin && to.startsWith('/') ? url.pathname + url.search : fallback
+  } catch {
+    return fallback
+  }
+}
+
+type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }
+
+export function A({ onClick, ...props }: LinkProps) {
+  const go = (e: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(e)
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || props.target) return
+    if (!props.href.startsWith('/')) return
+    e.preventDefault()
+    navigate(props.href)
+  }
+  return <a {...props} onClick={go} />
+}

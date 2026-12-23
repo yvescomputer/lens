@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Lens</title>
+    <meta name="description" content="Lens is an open-source log platform. Send JSON logs, read them in the browser, and let your agents query them over MCP." />
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="Lens" />
+    <meta property="og:description" content="Logs for you and your agents." />
+    <meta property="og:image" content="/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/fonts/commit-mono.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="/theme.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Lens needs JavaScript in the browser. The docs are plain text at /llms-full.txt, and the API works with curl.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

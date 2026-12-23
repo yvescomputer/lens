@@ -1,0 +1,101 @@
+/* Lengths inside .loupe are SVG units on its 64 unit grid, not screen pixels. */
+.loupe {
+  overflow: visible;
+  flex: none;
+}
+.loupe * {
+  transform-box: view-box;
+}
+.loupe-tail {
+  transform-origin: 41px 23px;
+}
+.loupe[data-mood="searching"] .loupe-tail {
+  transform-origin: 44px 36px;
+}
+.loupe-all {
+  transform-origin: 27px 60px;
+}
+.loupe[data-mood="idle"] .loupe-pupil {
+  transform: translate(var(--loupe-x, 0), var(--loupe-y, 0));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loupe[data-mood="idle"] .loupe-pupil {
+    transition: transform 0.12s ease-out;
+  }
+  .loupe-lid {
+    transform-box: fill-box;
+    animation: loupe-blink 5.2s infinite;
+  }
+  .loupe[data-mood="idle"] .loupe-tail {
+    animation: loupe-sway 5.2s ease-in-out infinite;
+  }
+
+  .loupe[data-mood="searching"] .loupe-pupil {
+    animation: loupe-scan 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+  }
+  .loupe[data-mood="searching"] .loupe-tail {
+    animation: loupe-sway 0.8s ease-in-out infinite;
+  }
+
+  .loupe[data-mood="alert"] .loupe-all {
+    animation: loupe-startle 0.36s ease-out;
+  }
+  .loupe[data-mood="alert"] .loupe-ticks {
+    animation: loupe-tick 1.2s steps(1) infinite;
+  }
+
+  .loupe[data-mood="happy"] .loupe-all {
+    animation: loupe-hop 0.9s ease-in-out infinite;
+  }
+  .loupe[data-mood="happy"] .loupe-tail {
+    animation: loupe-wag 0.3s ease-in-out infinite alternate;
+  }
+
+  .loupe[data-mood="asleep"] .loupe-all {
+    animation: loupe-breathe 4.4s ease-in-out infinite;
+  }
+  .loupe[data-mood="asleep"] .loupe-z {
+    animation: loupe-doze 4.4s ease-in-out infinite;
+  }
+}
+
+@keyframes loupe-blink {
+  0%, 60%, 63%, 66%, 100% { transform: none; }
+  61.5%, 64.5% { transform: translateY(100%); }
+}
+@keyframes loupe-sway {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes loupe-scan {
+  0%, 18%, 100% { transform: none; }
+  40%, 58% { transform: translateX(12px); }
+  80% { transform: translate(6px, 2px); }
+}
+@keyframes loupe-startle {
+  0% { transform: scale(1.08, 0.88); }
+  45% { transform: translateY(-5px) scale(0.97, 1.05); }
+  100% { transform: none; }
+}
+@keyframes loupe-tick {
+  0% { opacity: 1; }
+  75% { opacity: 0; }
+}
+@keyframes loupe-hop {
+  0%, 40%, 100% { transform: scale(1.03, 0.97); }
+  70% { transform: translateY(-4px) scale(0.99, 1.01); }
+}
+@keyframes loupe-wag {
+  from { transform: rotate(-22deg); }
+  to { transform: rotate(14deg); }
+}
+@keyframes loupe-breathe {
+  0%, 100% { transform: none; }
+  50% { transform: scale(1.02, 0.95); }
+}
+@keyframes loupe-doze {
+  0% { opacity: 0; transform: translate(-3px, 4px); }
+  35%, 65% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate(2px, -4px); }
+}

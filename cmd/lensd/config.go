@@ -1,0 +1,90 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+)
+
+type config struct {
+	data, rootKeyFile, listen, origin string
+	tlsCert, tlsKey                   string
+	signups                           string
+	unlimitedEmails, trustedProxies   []string
+	mailMode, mailFrom                string
+	awsRegion, sesConfigurationSet    string
+	freeIngestBytes, maxDiskBytes     int64
+	freeRetentionDays, freeDatasets   int
+	queryMemoryMB, queryThreads       int
+}
+
+func loadConfig() (config, error) {
+	var errs []error
+	text := func(key, fallback string) string {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+		return fallback
+	}
+	number := func(key string, fallback, low float64) float64 {
+		s := text(key, "")
+		if s == "" {
+			return fallback
+		}
+		n, err := strconv.ParseFloat(s, 64)
+		if err != nil || n < low || n > 1e9 {
+			errs = append(errs, fmt.Errorf("%s=%q must be a number of at least %v", key, s, low))
+			return fallback
+		}
+		return n
+	}
+	list := func(key string) []string {
+		return strings.FieldsFunc(os.Getenv(key), func(r rune) bool { return r == ',' || r == ' ' })
+	}
+	c := config{
+		data:                text("LENS_DATA", "data"),
+		listen:              text("LENS_LISTEN", "127.0.0.1:8080"),
+		origin:              strings.TrimRight(text("LENS_ORIGIN", "http://localhost:8080"), "/"),
+		tlsCert:             text("LENS_TLS_CERT", ""),
+		tlsKey:              text("LENS_TLS_KEY", ""),
+		signups:             text("LENS_SIGNUPS", "open"),
+		unlimitedEmails:     list("LENS_UNLIMITED_EMAILS"),
+		trustedProxies:      list("LENS_TRUSTED_PROXIES"),
+		mailMode:            text("LENS_MAIL_MODE", "log"),
+		mailFrom:            text("LENS_MAIL_FROM", ""),
+		awsRegion:           text("AWS_REGION", ""),
+		sesConfigurationSet: text("LENS_SES_CONFIGURATION_SET", ""),
+		freeIngestBytes:     int64(number("LENS_FREE_INGEST_GB", 5, 0) * (1 << 30)),
+		freeRetentionDays:   int(number("LENS_FREE_RETENTION_DAYS", 30, 1)),
+		freeDatasets:        int(number("LENS_FREE_DATASETS", 20, 1)),
+		maxDiskBytes:        int64(number("LENS_MAX_DISK_GB", 60, 0) * (1 << 30)),
+		queryMemoryMB:       int(number("LENS_QUERY_MEMORY_MB", 2048, 64)),
+		queryThreads:        int(number("LENS_QUERY_THREADS", float64(max(1, runtime.GOMAXPROCS(0)/2)), 1)),
+	}
+	c.rootKeyFile = text("LENS_ROOT_KEY_FILE", "")
+	if c.rootKeyFile == "" {
+		errs = append(errs, errors.New("LENS_ROOT_KEY_FILE is not set; create a key with: lensd keygen <file>"))
+	} else if inside(c.data, c.rootKeyFile) {
+		errs = append(errs, errors.New("LENS_ROOT_KEY_FILE must be outside LENS_DATA, or a copy of the data would include its key"))
+	}
+	if (c.tlsCert == "") != (c.tlsKey == "") {
+		errs = append(errs, errors.New("LENS_TLS_CERT and LENS_TLS_KEY belong together"))
+	}
+	return c, errors.Join(errs...)
+}
+
+func inside(dir, file string) bool {
+	d, err1 := filepath.Abs(dir)
+	f, err2 := filepath.Abs(file)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(d, f)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func (c config) metaDB() string { return filepath.Join(c.data, "meta.db") }

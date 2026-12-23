@@ -1,0 +1,412 @@
+{
+  "version": 1,
+  "defaults": { "service": "conformance", "env": "test", "token": "lens_test_token", "dataset": "app" },
+  "events": [
+    {
+      "name": "every level",
+      "calls": [
+        { "level": "trace", "message": "t" },
+        { "level": "debug", "message": "d" },
+        { "level": "info", "message": "i" },
+        { "level": "warn", "message": "w" },
+        { "level": "error", "message": "e" },
+        { "level": "fatal", "message": "f" }
+      ],
+      "expect": [
+        { "level": "trace", "message": "t", "service": "conformance", "env": "test" },
+        { "level": "debug", "message": "d", "service": "conformance", "env": "test" },
+        { "level": "info", "message": "i", "service": "conformance", "env": "test" },
+        { "level": "warn", "message": "w", "service": "conformance", "env": "test" },
+        { "level": "error", "message": "e", "service": "conformance", "env": "test" },
+        { "level": "fatal", "message": "f", "service": "conformance", "env": "test" }
+      ]
+    },
+    {
+      "name": "minimum level",
+      "config": { "level": "warn" },
+      "calls": [
+        { "level": "info", "message": "hidden" },
+        { "level": "warn", "message": "shown" }
+      ],
+      "expect": [{ "level": "warn", "message": "shown", "service": "conformance", "env": "test" }]
+    },
+    {
+      "name": "field types keep their JSON type",
+      "calls": [
+        {
+          "level": "info",
+          "message": "types",
+          "fields": {
+            "str": "x", "empty": "", "int": 42, "neg": -7, "float": 1.5, "zero": 0, "yes": true, "no": false,
+            "nothing": null, "list": [1, "two", false, null, { "a": 1 }], "obj": { "a": { "b": [1, 2] } }, "http.status": 200
+          }
+        }
+      ],
+      "expect": [
+        {
+          "level": "info", "message": "types", "service": "conformance", "env": "test",
+          "str": "x", "empty": "", "int": 42, "neg": -7, "float": 1.5, "zero": 0, "yes": true, "no": false,
+          "nothing": null, "list": [1, "two", false, null, { "a": 1 }], "obj": { "a": { "b": [1, 2] } }, "http.status": 200
+        }
+      ]
+    },
+    {
+      "name": "unicode, newlines and quotes survive",
+      "calls": [
+        { "level": "info", "message": "Grüezi 世界 🌍 \"quoted\"\nline two\ttab", "fields": { "ключ": "значение", "emoji": "👩‍💻", "nul": "a\u0000b" } }
+      ],
+      "expect": [
+        {
+          "level": "info", "message": "Grüezi 世界 🌍 \"quoted\"\nline two\ttab", "service": "conformance", "env": "test",
+          "ключ": "значение", "emoji": "👩‍💻", "nul": "a\u0000b"
+        }
+      ]
+    },
+    {
+      "name": "reserved keys in fields never replace the event's own",
+      "calls": [
+        {
+          "level": "info", "message": "real",
+          "fields": { "message": "mine", "level": "mine", "_time": "mine", "_id": "mine", "service": "billing", "env": "staging", "msg": "kept" }
+        }
+      ],
+      "expect": [
+        {
+          "level": "info", "message": "real", "service": "billing", "env": "staging", "msg": "kept",
+          "field_message": "mine", "field_level": "mine", "field__time": "mine", "field__id": "mine"
+        }
+      ]
+    },
+    {
+      "name": "bound fields nest, later ones win, the parent is untouched",
+      "calls": [
+        { "with": [{ "component": "db", "region": "eu" }, { "region": "us" }], "level": "info", "message": "child", "fields": { "component": "cache" } },
+        { "with": [{ "component": "db" }], "level": "info", "message": "sibling" },
+        { "level": "info", "message": "root" }
+      ],
+      "expect": [
+        { "level": "info", "message": "child", "service": "conformance", "env": "test", "component": "cache", "region": "us" },
+        { "level": "info", "message": "sibling", "service": "conformance", "env": "test", "component": "db" },
+        { "level": "info", "message": "root", "service": "conformance", "env": "test" }
+      ]
+    },
+    {
+      "name": "context fields nest and end with their scope",
+      "requires": ["context"],
+      "calls": [
+        { "context": [{ "request_id": "r1", "a": 1 }, { "a": 2, "b": 2 }], "with": [{ "b": 3, "c": 3 }], "level": "info", "message": "inside", "fields": { "c": 4 } },
+        { "level": "info", "message": "outside" }
+      ],
+      "expect": [
+        { "level": "info", "message": "inside", "service": "conformance", "env": "test", "request_id": "r1", "a": 2, "b": 3, "c": 4 },
+        { "level": "info", "message": "outside", "service": "conformance", "env": "test" }
+      ]
+    },
+    {
+      "name": "error under the error key",
+      "calls": [
+        { "level": "error", "message": "failed", "fields": { "error": { "$type": "error", "name": "DemoError", "message": "boom" }, "order": 7 } }
+      ],
+      "expect": [
+        {
+          "level": "error", "message": "failed", "service": "conformance", "env": "test", "order": 7,
+          "error": { "type": { "$match": "type_name", "value": "DemoError" }, "message": "boom", "stack": { "$match": "stack" } }
+        }
+      ]
+    },
+    {
+      "name": "error passed instead of fields",
+      "requires": ["error_argument"],
+      "calls": [{ "level": "error", "message": "failed", "fields": { "$type": "error", "name": "DemoError", "message": "boom" } }],
+      "expect": [
+        {
+          "level": "error", "message": "failed", "service": "conformance", "env": "test",
+          "error": { "type": { "$match": "type_name", "value": "DemoError" }, "message": "boom", "stack": { "$match": "stack" } }
+        }
+      ]
+    },
+    {
+      "name": "error cause chain",
+      "requires": ["error_cause"],
+      "calls": [
+        {
+          "level": "error", "message": "failed",
+          "fields": {
+            "error": {
+              "$type": "error", "name": "DemoError", "message": "outer",
+              "cause": { "$type": "error", "name": "DemoError", "message": "inner" }
+            }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "level": "error", "message": "failed", "service": "conformance", "env": "test",
+          "error": {
+            "type": { "$match": "type_name", "value": "DemoError" }, "message": "outer", "stack": { "$match": "stack" },
+            "cause": { "type": { "$match": "type_name", "value": "DemoError" }, "message": "inner", "stack": { "$match": "stack" } }
+          }
+        }
+      ]
+    },
+    {
+      "name": "redaction, nested and any case",
+      "calls": [
+        {
+          "level": "info", "message": "login",
+          "fields": {
+            "password": "hunter2", "Passwd": "x", "db_password": "x", "clientSecret": "x", "access_token": "x", "TOKEN": 12345,
+            "headers": { "Authorization": "Bearer x", "set-cookie": ["a=b"], "X-Api-Key": "x", "accept": "text/html" },
+            "list": [{ "private_key": "x", "id": 1 }], "creditCard": { "number": "4111" }, "secret": null
+          }
+        }
+      ],
+      "expect": [
+        {
+          "level": "info", "message": "login", "service": "conformance", "env": "test",
+          "password": "[redacted]", "Passwd": "[redacted]", "db_password": "[redacted]", "clientSecret": "[redacted]",
+          "access_token": "[redacted]", "TOKEN": "[redacted]",
+          "headers": { "Authorization": "[redacted]", "set-cookie": "[redacted]", "X-Api-Key": "[redacted]", "accept": "text/html" },
+          "list": [{ "private_key": "[redacted]", "id": 1 }], "creditCard": "[redacted]", "secret": "[redacted]"
+        }
+      ]
+    },
+    {
+      "name": "token counters are not secrets",
+      "calls": [
+        {
+          "level": "info", "message": "llm",
+          "fields": {
+            "tokens_used": 1200, "input_tokens": 900, "outputTokens": 300, "max_tokens": 4096, "cached_token_count": 12, "tokenCount": 5,
+            "tokens": { "input": 1, "output": 2 }, "total_tokens": "1200", "refresh_tokens": ["abc"], "user_tokens": "abc", "key": "k", "author": "ann"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "level": "info", "message": "llm", "service": "conformance", "env": "test",
+          "tokens_used": 1200, "input_tokens": 900, "outputTokens": 300, "max_tokens": 4096, "cached_token_count": 12, "tokenCount": 5,
+          "tokens": { "input": 1, "output": 2 }, "total_tokens": "1200", "refresh_tokens": "[redacted]", "user_tokens": "[redacted]", "key": "k", "author": "ann"
+        }
+      ]
+    },
+    {
+      "name": "redaction applies to bound fields",
+      "calls": [{ "with": [{ "api_key": "x", "plan": "free" }], "level": "info", "message": "bound" }],
+      "expect": [{ "level": "info", "message": "bound", "service": "conformance", "env": "test", "api_key": "[redacted]", "plan": "free" }]
+    },
+    {
+      "name": "extra redacted keys match the whole key, case-insensitive",
+      "config": { "redact": ["ssn", "Email"] },
+      "calls": [{ "level": "info", "message": "x", "fields": { "SSN": "1", "email": "a@example.com", "email_domain": "example.com", "password": "x" } }],
+      "expect": [
+        { "level": "info", "message": "x", "service": "conformance", "env": "test", "SSN": "[redacted]", "email": "[redacted]", "email_domain": "example.com", "password": "[redacted]" }
+      ]
+    },
+    {
+      "name": "redaction off",
+      "config": { "redact": false },
+      "calls": [{ "level": "info", "message": "x", "fields": { "password": "visible" } }],
+      "expect": [{ "level": "info", "message": "x", "service": "conformance", "env": "test", "password": "visible" }]
+    },
+    {
+      "name": "circular values",
+      "requires": ["circular"],
+      "calls": [{ "level": "info", "message": "loop", "fields": { "node": { "$type": "circular", "id": 1 }, "after": true } }],
+      "expect": [{ "level": "info", "message": "loop", "service": "conformance", "env": "test", "node": { "id": 1, "self": "[circular]" }, "after": true }]
+    },
+    {
+      "name": "the same object twice is not circular",
+      "requires": ["shared"],
+      "calls": [{ "level": "info", "message": "twice", "fields": { "pair": { "$type": "shared", "value": { "id": 1 } } } }],
+      "expect": [{ "level": "info", "message": "twice", "service": "conformance", "env": "test", "pair": [{ "id": 1 }, { "id": 1 }] }]
+    },
+    {
+      "name": "numbers JSON cannot hold",
+      "requires": ["nonfinite"],
+      "calls": [
+        { "level": "info", "message": "nan", "fields": { "a": { "$type": "nan" }, "b": { "$type": "inf" }, "c": { "$type": "-inf" }, "ok": 1 } }
+      ],
+      "expect": [{ "level": "info", "message": "nan", "service": "conformance", "env": "test", "a": "NaN", "b": "Infinity", "c": "-Infinity", "ok": 1 }]
+    },
+    {
+      "name": "dates become RFC 3339 UTC",
+      "requires": ["date"],
+      "calls": [{ "level": "info", "message": "date", "fields": { "at": { "$type": "date", "value": "2026-01-02T03:04:05.678Z" } } }],
+      "expect": [{ "level": "info", "message": "date", "service": "conformance", "env": "test", "at": { "$match": "time", "value": "2026-01-02T03:04:05.678Z" } }]
+    },
+    {
+      "name": "bytes become a size, not content",
+      "requires": ["bytes"],
+      "calls": [{ "level": "info", "message": "bytes", "fields": { "body": { "$type": "bytes", "size": 300 } } }],
+      "expect": [{ "level": "info", "message": "bytes", "service": "conformance", "env": "test", "body": "[300 bytes]" }]
+    },
+    {
+      "name": "a value that fails to convert never costs the event",
+      "requires": ["throws"],
+      "calls": [{ "level": "info", "message": "bad", "fields": { "bad": { "$type": "throws" }, "good": 1 } }],
+      "expect": [{ "level": "info", "message": "bad", "service": "conformance", "env": "test", "bad": "[unserializable]", "good": 1 }]
+    },
+    {
+      "name": "long strings are cut at 65000 bytes on a character boundary",
+      "calls": [
+        {
+          "level": "info", "message": "long",
+          "fields": {
+            "edge": { "$type": "repeat", "value": "a", "count": 65536 },
+            "ascii": { "$type": "repeat", "value": "a", "count": 70000 },
+            "wide": { "$type": "repeat", "value": "世", "count": 30000 }
+          }
+        }
+      ],
+      "expect": [
+        {
+          "level": "info", "message": "long", "service": "conformance", "env": "test",
+          "edge": { "$type": "repeat", "value": "a", "count": 65536 },
+          "ascii": { "$type": "repeat", "value": "a", "count": 65000, "suffix": "... [cut, 70000 bytes]" },
+          "wide": { "$type": "repeat", "value": "世", "count": 21666, "suffix": "... [cut, 90000 bytes]" }
+        }
+      ]
+    },
+    {
+      "name": "containers below depth 10 are cut",
+      "calls": [{ "level": "info", "message": "deep", "fields": { "deep": { "$type": "nest", "depth": 20 } } }],
+      "expect": [{ "level": "info", "message": "deep", "service": "conformance", "env": "test", "deep": { "$type": "nest", "depth": 9, "leaf": "[too deep]" } }]
+    },
+    {
+      "name": "an event over 1 MB keeps its core and says so",
+      "calls": [
+        {
+          "level": "error", "message": "huge",
+          "fields": { "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "blobs": { "$type": "list", "value": { "$type": "repeat", "value": "a", "count": 60000 }, "count": 20 } }
+        }
+      ],
+      "expect": [
+        {
+          "level": "error", "message": "huge", "service": "conformance", "env": "test", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "lens_truncated": true, "lens_bytes": { "$match": "number", "min": 1200000, "max": 1210000 }
+        }
+      ]
+    }
+  ],
+  "redaction_keys": {
+    "redacted": [
+      "password", "PASSWORD", "user_password", "passwd", "secret", "client_secret", "clientSecret", "token", "access_token", "accessToken",
+      "refreshToken", "id-token", "authorization", "Proxy-Authorization", "cookie", "Set-Cookie", "cookies", "api_key", "apikey", "apiKey",
+      "x-api-key", "private_key", "privateKey", "credit_card", "creditCardNumber", "secret_tokens", "password_token_count"
+    ],
+    "kept": [
+      "tokens", "tokens_used", "tokensUsed", "input_tokens", "inputTokens", "output_tokens", "max_tokens", "total_tokens", "prompt_tokens_details",
+      "token_count", "tokenCount", "cached_token_count", "token_usage", "token_limit", "tokenBudget", "author", "authorized", "key", "session_id", "passenger"
+    ]
+  },
+  "traceparent": [
+    { "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7", "sampled": true },
+    { "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7", "sampled": false },
+    { "header": "cc-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-future", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7", "sampled": true },
+    { "header": "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "invalid": true },
+    { "header": "00-00000000000000000000000000000000-00f067aa0ba902b7-01", "invalid": true },
+    { "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01", "invalid": true },
+    { "header": "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01", "invalid": true },
+    { "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra", "invalid": true },
+    { "header": "nonsense", "invalid": true },
+    { "header": "", "invalid": true }
+  ],
+  "transport": [
+    {
+      "name": "request shape",
+      "steps": [{ "log": 3 }, { "flush": true }],
+      "expect": { "requests": 1, "delivered": [0, 3], "headers": true }
+    },
+    {
+      "name": "no batch is larger than 500 events",
+      "config": { "flush_interval_ms": 60000 },
+      "steps": [{ "log": 1200 }, { "flush": true }],
+      "expect": { "min_requests": 3, "max_batch_events": 500, "delivered": [0, 1200] }
+    },
+    {
+      "name": "no batch is larger than 1 MB",
+      "config": { "flush_interval_ms": 60000 },
+      "steps": [{ "log": 40, "size": 60000 }, { "flush": true }],
+      "expect": { "min_requests": 3, "max_batch_bytes": 1048576, "delivered": [0, 40] }
+    },
+    {
+      "name": "a full batch goes out without waiting for the interval",
+      "config": { "flush_interval_ms": 60000, "max_batch_events": 10 },
+      "steps": [{ "log": 10 }, { "wait_delivered": 10, "within_ms": 2000 }],
+      "expect": { "delivered": [0, 10] }
+    },
+    {
+      "name": "the interval flushes a lone event",
+      "config": { "flush_interval_ms": 200 },
+      "steps": [{ "log": 1 }, { "wait_delivered": 1, "within_ms": 2000 }],
+      "expect": { "requests": 1, "delivered": [0, 1] }
+    },
+    {
+      "name": "429 waits for Retry-After, then resends the same events",
+      "server": [{ "status": 429, "headers": { "Retry-After": "1" } }, { "status": 200 }],
+      "steps": [{ "log": 5 }, { "flush": true }],
+      "expect": { "requests": 2, "min_gap_ms": 950, "same_ids": true, "delivered": [0, 5] }
+    },
+    {
+      "name": "500 is retried",
+      "config": { "retry_base_ms": 20 },
+      "server": [{ "status": 500 }, { "status": 503 }, { "status": 200 }],
+      "steps": [{ "log": 5 }, { "flush": true }],
+      "expect": { "requests": 3, "same_ids": true, "delivered": [0, 5] }
+    },
+    {
+      "name": "a dropped connection is retried",
+      "config": { "retry_base_ms": 20 },
+      "server": [{ "reset": true }, { "status": 200 }],
+      "steps": [{ "log": 5 }, { "flush": true }],
+      "expect": { "requests": 2, "delivered": [0, 5] }
+    },
+    {
+      "name": "gives up after 5 tries and reports the loss",
+      "config": { "retry_base_ms": 5 },
+      "server": [{ "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 200 }],
+      "steps": [{ "log": 4 }, { "flush": true }, { "log": 1 }, { "flush": true }],
+      "expect": { "requests": 6, "delivered": [4, 5], "dropped": 4 }
+    },
+    {
+      "name": "401 is not retried and warns once",
+      "config": { "retry_base_ms": 5 },
+      "server": [{ "status": 401 }],
+      "steps": [{ "log": 3 }, { "flush": true }, { "log": 3 }, { "flush": true }],
+      "expect": { "requests": 2, "delivered": [0, 0], "warnings": 1 }
+    },
+    {
+      "name": "400 is not retried",
+      "config": { "retry_base_ms": 5 },
+      "server": [{ "status": 400 }],
+      "steps": [{ "log": 3 }, { "flush": true }],
+      "expect": { "requests": 1, "delivered": [0, 0], "warnings": 1 }
+    },
+    {
+      "name": "a full queue drops the oldest and counts them",
+      "config": { "flush_interval_ms": 60000, "max_queue": 100, "max_batch_events": 1000 },
+      "steps": [{ "log": 150 }, { "flush": true }],
+      "expect": { "delivered": [50, 150], "dropped": 50 }
+    },
+    {
+      "name": "close delivers what is queued, later calls are ignored",
+      "config": { "flush_interval_ms": 60000 },
+      "steps": [{ "log": 10 }, { "close": true }, { "log": 5 }, { "close": true }],
+      "expect": { "requests": 1, "delivered": [0, 10] }
+    },
+    {
+      "name": "close gives up at its deadline",
+      "config": { "flush_interval_ms": 60000, "close_timeout_ms": 500 },
+      "server": [{ "hang": true }],
+      "steps": [{ "log": 1 }, { "close": true, "within_ms": 2000 }],
+      "expect": { "requests": 1, "delivered": [0, 0] }
+    },
+    {
+      "name": "without a token nothing is sent",
+      "config": { "token": "" },
+      "steps": [{ "log": 5 }, { "flush": true }, { "close": true }],
+      "expect": { "requests": 0, "delivered": [0, 0] }
+    }
+  ]
+}

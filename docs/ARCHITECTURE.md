@@ -114,7 +114,7 @@ SPA page `/device`, `GET/POST /v1/oauth/device/{user_code}`, then `/oauth/token`
 | `GET/POST /v1/saved`, `PATCH/DELETE /v1/saved/{id}` | `{id,name,query,range,created_at}` (`range` like `1h`) |
 | `GET/POST /v1/dashboards`, `GET/PATCH/DELETE /v1/dashboards/{id}` | `{id,name,range,panels:[{id,title,query,viz,w,h}]}`; viz `line|bar|area|stat|table|logs` |
 | `GET/POST /v1/monitors`, `GET/PATCH/DELETE /v1/monitors/{id}`, `GET /v1/monitors/{id}/history`, `POST /v1/monitors/{id}/test` | `{id,name,query,window,interval,op,threshold,notify:{emails:[],webhook?},enabled,state,last_value,last_checked_at}`; state `ok|firing|error|pending`; op `> >= < <= ==`; interval min `1m`. Value = first numeric cell of the last row, or the row count when the query has no aggregation |
-| `GET /v1/usage` | `{period,ingested_bytes,ingested_events,stored_bytes,limits:{ingest_bytes_month,retention_days,datasets}}` |
+| `GET /v1/usage` | `{period,ingested_bytes,ingested_events,stored_bytes,limits:{ingest_bytes_month,retention_days,datasets}}`; a limit of `null` means no limit |
 | `GET /healthz` | 200 when WAL and meta are writable |
 
 Security headers on every page: strict CSP (`default-src 'none'`, self only, no inline script), HSTS, nosniff, `frame-ancestors 'none'`,

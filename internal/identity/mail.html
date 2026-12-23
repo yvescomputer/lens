@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{.Subject}}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+  .page { background-color: #0a0a0a !important; }
+  .card { background-color: #141414 !important; border-color: #2e2e2e !important; }
+  .ink { color: #fafafa !important; }
+  .text { color: #d4d4d4 !important; }
+  .soft { color: #a3a3a3 !important; }
+  .code { background-color: #0a0a0a !important; border-color: #2e2e2e !important; color: #fafafa !important; }
+  .btn { background-color: #fafafa !important; }
+  .btn a { color: #0a0a0a !important; }
+}
+[data-ogsc] .ink { color: #fafafa !important; }
+[data-ogsc] .text { color: #d4d4d4 !important; }
+[data-ogsc] .soft { color: #a3a3a3 !important; }
+</style>
+</head>
+<body class="page" style="margin:0;padding:0;background-color:#fafafa;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{.Preview}}</div>
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fafafa" style="background-color:#fafafa;">
+<tr><td align="center" style="padding:40px 16px;">
+<table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:480px;">
+<tr><td class="ink" style="padding:0 0 20px 0;font-family:'Commit Mono',ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:18px;line-height:24px;font-weight:bold;color:#0a0a0a;">Lens</td></tr>
+<tr><td class="card" bgcolor="#ffffff" style="background-color:#ffffff;border:1px solid #e0e0e0;padding:32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="ink" style="padding:0 0 16px 0;font-family:'Commit Mono',ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:20px;line-height:28px;font-weight:bold;color:#0a0a0a;">{{.Heading}}</td></tr>
+{{- range .Body}}
+<tr><td class="text" style="padding:0 0 16px 0;font-family:'Schibsted Grotesk',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#333333;">{{.}}</td></tr>
+{{- end}}
+{{- if .Code}}
+<tr><td class="code" align="center" bgcolor="#fafafa" style="background-color:#fafafa;border:1px solid #e0e0e0;padding:20px 8px;font-family:'Commit Mono',ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:32px;line-height:40px;font-weight:bold;letter-spacing:6px;color:#0a0a0a;">{{.Code}}</td></tr>
+{{- end}}
+{{- if .URL}}
+<tr><td style="padding:{{if .Code}}24px{{else}}8px{{end}} 0 0 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td class="btn" bgcolor="#0a0a0a" style="background-color:#0a0a0a;padding:12px 24px;"><a href="{{.URL}}" style="font-family:'Commit Mono',ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:14px;line-height:20px;font-weight:bold;color:#fafafa;text-decoration:none;">{{.Button}}</a></td>
+</tr></table>
+</td></tr>
+<tr><td class="soft" style="padding:16px 0 0 0;font-family:'Schibsted Grotesk',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#666666;word-break:break-all;">{{.URL}}</td></tr>
+{{- end}}
+</table>
+</td></tr>
+<tr><td class="soft" style="padding:20px 0 0 0;font-family:'Schibsted Grotesk',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#666666;">{{if .Footer}}{{.Footer}}<br>{{end}}{{.Origin}}</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

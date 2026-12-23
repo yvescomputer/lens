@@ -1,0 +1,127 @@
+import { useState } from 'react'
+import { toEvents, type QueryResult, type Viz } from '../api'
+import { cell, full, number } from '../lib/format'
+import { stamp } from '../lib/time'
+import { barModel, shapeOf, statOf, timeModel, type TimeModel } from './model'
+import { look, TimeChart } from './TimeChart'
+import './charts.css'
+
+/** The form that suits a result when nobody chose one. */
+export function bestViz(r: QueryResult): Viz {
+  if (toEvents(r)) return 'logs'
+  const s = shapeOf(r)
+  if (s.time >= 0 && s.values.length) return 'line'
+  if (r.rows.length === 1 && s.values.length === 1 && !s.groups.length) return 'stat'
+  if (s.groups.length && s.values.length === 1) return 'bar'
+  return 'table'
+}
+
+const total = (m: TimeModel, i: number) => m.series[i]!.values.reduce<number>((a, v) => a + (v ?? 0), 0)
+
+export function ResultView({ result, viz, height = 240, onZoom, label }: { result: QueryResult; viz: Viz; height?: number; onZoom?: (start: number, end: number) => void; label: string }) {
+  if (!result.rows.length) return <Empty height={height}>Nothing in this time range.</Empty>
+  if (viz === 'stat') return <Stat result={result} height={height} />
+  if (viz === 'table' || viz === 'logs') return <ResultTable result={result} maxHeight={height} />
+  const time = timeModel(result)
+  if (time) return <TimeSeries model={time} kind={viz} height={height} onZoom={onZoom} label={label} />
+  const bars = barModel(result)
+  if (bars) return <Bars bars={bars} height={height} label={label} />
+  return <ResultTable result={result} maxHeight={height} />
+}
+
+function Empty({ children, height }: { children: string; height: number }) {
+  return <div className="chart-empty" style={{ minHeight: Math.min(height, 200) }}>{children}</div>
+}
+
+function TimeSeries({ model, kind, height, onZoom, label }: { model: TimeModel; kind: 'line' | 'bar' | 'area'; height: number; onZoom?: (s: number, e: number) => void; label: string }) {
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  const ranked = model.series.map((s, i) => ({ s, n: total(model, i) })).sort((a, b) => b.n - a.n).map((x) => x.s)
+  if (ranked.length <= 4) {
+    const series = [...ranked].sort(byName)
+    const names = series.map((s) => s.name)
+    const legend = names.length > 1
+    return (
+      <div>
+        {legend && (
+          <ul className="legend">
+            {series.map((s) => (
+              <li key={s.name}><i className={`key ${kind === 'line' ? '' : 'box'} ${look(names, s.name)}`} />{s.name}</li>
+            ))}
+          </ul>
+        )}
+        <TimeChart model={{ ...model, series }} kind={kind} height={height - (legend ? 26 : 0)} names={names} onZoom={onZoom} label={label} />
+      </div>
+    )
+  }
+  // Past four series greys stop being tellable apart: one small chart per series, same scale.
+  const shown = ranked.slice(0, 12).sort(byName)
+  const max = Math.max(...shown.flatMap((s) => s.values.map((v) => v ?? 0))) * 1.06 || 1
+  return (
+    <div>
+      <div className="multiples">
+        {shown.map((s) => (
+          <figure key={s.name}>
+            <figcaption title={s.name}>{s.name}</figcaption>
+            <TimeChart model={{ ...model, series: [s] }} kind={kind} height={92} max={max} onZoom={onZoom} label={`${label}, ${s.name}`} />
+          </figure>
+        ))}
+      </div>
+      {ranked.length > 12 && <p className="chart-note">The 12 largest of {ranked.length} series. The table has all of them.</p>}
+    </div>
+  )
+}
+
+function Bars({ bars, height, label }: { bars: { name: string; value: number }[]; height: number; label: string }) {
+  const max = Math.max(...bars.map((b) => b.value), 0) || 1
+  return (
+    <ol className="bars" aria-label={label} style={{ maxHeight: Math.max(height, 160) }} tabIndex={0}>
+      {bars.slice(0, 200).map((b, i) => (
+        <li key={i}>
+          <span className="bar-name" title={b.name}>{b.name || '(empty)'}</span>
+          <span className="bar-track"><span style={{ width: `${Math.max(0, (b.value / max) * 100)}%` }} /></span>
+          <span className="num">{number(b.value)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function Stat({ result, height }: { result: QueryResult; height: number }) {
+  const value = statOf(result)
+  const s = shapeOf(result)
+  const time = timeModel(result)
+  return (
+    <div className="stat">
+      <div className="stat-value">{value === null ? 'no data' : number(value)}</div>
+      <div className="stat-label">{s.values.length ? result.columns[s.values[0]!]!.name : 'rows'}</div>
+      {time && height > 120 && <TimeChart model={{ ...time, series: time.series.slice(0, 1) }} kind="line" height={48} axis={false} label="Trend" />}
+    </div>
+  )
+}
+
+export function ResultTable({ result, maxHeight }: { result: QueryResult; maxHeight?: number }) {
+  const [all, setAll] = useState(false)
+  const rows = all ? result.rows : result.rows.slice(0, 200)
+  const numeric = result.columns.map((c) => ['long', 'real', 'int', 'double', 'decimal'].includes(c.type))
+  return (
+    <div className="scroll-x result-table" style={{ maxHeight }} tabIndex={0} role="region" aria-label="Result table">
+      <table className="table mono">
+        <thead>
+          <tr>{result.columns.map((c, i) => <th key={i} scope="col" className={numeric[i] ? 'right' : undefined}>{c.name}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r}>
+              {row.map((v, i) => (
+                <td key={i} className={numeric[i] ? 'num' : undefined} title={numeric[i] && v !== null ? full(Number(v)) : undefined}>
+                  {result.columns[i]!.type === 'datetime' && v ? stamp(String(v)) : cell(v)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length < result.rows.length && <button type="button" className="btn quiet small" onClick={() => setAll(true)}>Show all {result.rows.length} rows</button>}
+    </div>
+  )
+}
