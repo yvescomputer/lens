@@ -130,8 +130,17 @@
   top: calc(var(--head) + 10px + var(--type) * 0.93 * 3 - min(25vw, 43svh) - var(--type) * 0.125);
 }
 .live .opening h1 {
-  /* The canvas draws the same letters in the same place. */
+  /* The canvas draws the same letters in the same place. If it takes too long, these step in. */
   opacity: 0;
+  animation: step-in 0s 0.8s forwards;
+}
+.live[data-drawn] .opening h1 {
+  animation: none;
+}
+@keyframes step-in {
+  to {
+    opacity: 1;
+  }
 }
 .live .copy {
   place-self: start;

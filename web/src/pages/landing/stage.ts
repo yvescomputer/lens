@@ -326,6 +326,8 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
       sway: sway.x,
       blink: BLINK(time),
     })
+    // Without this the page brings back its own headline, for example when the browser holds back frames.
+    root.dataset.drawn = ''
   }
 
   let end: (() => void) | undefined
@@ -337,6 +339,7 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
   return () => {
     gone = true
     end?.()
+    delete root.dataset.drawn
     pointer.stop()
     canvas.removeEventListener('webglcontextlost', onLost)
     for (const el of [copy, count, ask, found, ...steps]) el.removeAttribute('style')
