@@ -5,6 +5,7 @@ import { asError, useAction, useLoad, useTitle } from '../lib/hooks'
 import { ago, day, stamp } from '../lib/time'
 import { A, navigate } from '../router'
 import { Confirm, CopyButton, Dialog, Field, onSubmit, Problem, Select, toast } from '../ui'
+import { Plan } from './Plan'
 import { useSession } from './session'
 import { SETTINGS } from './settings-pages'
 import './settings.css'
@@ -27,7 +28,7 @@ export default function Settings({ page }: { page: string }) {
       <div>
         <h1>{current[1]}</h1>
         <Suspense fallback={<p className="sr" role="status">Loading</p>}>
-          {{ profile: <Profile />, security: <Security />, tokens: <Tokens />, members: <Members />, usage: <Usage />, audit: <Audit /> }[current[0]]}
+          {{ profile: <Profile />, security: <Security />, tokens: <Tokens />, members: <Members />, plan: <Plan />, usage: <Usage />, audit: <Audit /> }[current[0]]}
         </Suspense>
       </div>
     </div>
@@ -306,7 +307,7 @@ function Usage() {
       {cap ? (
         <div className="quota">
           <div className="meter" role="meter" aria-label="Monthly quota used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, used) * 100)}><i className={used >= 1 ? 'full' : ''} style={{ width: `${Math.min(1, used) * 100}%` }} /></div>
-          <p>{used >= 1 ? 'The quota is used up. New events are refused until the first of next month. Searching keeps working.' : `${percent(used)} used. At this pace the month ends at ${bytes(pace)}${pace > cap ? ', which is over the quota' : ''}.`}</p>
+          <p>{used >= 1 ? 'The logs of this month are used up. New events are refused until the first of next month. Searching keeps working.' : `${percent(used)} used. At this pace the month ends at ${bytes(pace)}${pace > cap ? ', which is too much for your plan' : ''}.`} {(used >= 1 || pace > cap) && <A href="/app/settings/plan">Get more</A>}</p>
         </div>
       ) : <p className="quota">There is no quota for this organisation.</p>}
     </>

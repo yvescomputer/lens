@@ -3,6 +3,7 @@ export const SETTINGS: [string, string][] = [
   ['security', 'Security'],
   ['tokens', 'API tokens'],
   ['members', 'Members'],
+  ['plan', 'Plan'],
   ['usage', 'Usage'],
   ['audit', 'Audit log'],
 ]
