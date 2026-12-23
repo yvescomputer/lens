@@ -106,6 +106,8 @@ With this, you can answer questions about the logs in later sessions, without `.
 
 The person then signs in to it once in the browser. Tell them how: in Claude Code with `/mcp`.
 
+There are also five skills that teach you to add logging, investigate, watch and check a deploy with Lens. Offer them, and if the person wants them, run `npx skills add yvescomputer/lens`.
+
 ## {{DONE}}. Finish
 
 Think of three questions that this person will want to ask about this app, and write each one as an LQL query over the fields that really arrive ({{ORIGIN}}/docs/query-language.md). Run each query first. Then send them, and they appear on the page as buttons:

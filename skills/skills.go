@@ -1,7 +1,10 @@
-// Package skills embeds the agent skill that is served at /skill.md.
+// Package skills embeds the agent skills, including the entry skill served at /skill.md.
 package skills
 
-import _ "embed"
+import "embed"
 
 //go:embed lens/SKILL.md
 var Lens string
+
+//go:embed */SKILL.md */references/*.md
+var FS embed.FS

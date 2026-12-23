@@ -15,7 +15,11 @@ import (
 // Every lens command shown in the docs must name a command, subcommand and flags that exist.
 func TestCommandsInDocsExist(t *testing.T) {
 	files, _ := filepath.Glob("../../docs/site/*.md")
-	files = append(files, "../../README.md", "../../skills/lens/SKILL.md")
+	skillFiles, _ := filepath.Glob("../../skills/*/*.md")
+	skillRefs, _ := filepath.Glob("../../skills/*/references/*.md")
+	files = append(files, "../../README.md")
+	files = append(files, skillFiles...)
+	files = append(files, skillRefs...)
 	block := regexp.MustCompile("(?ms)^```sh\n(.*?)^```$")
 	n := 0
 	for _, file := range files {

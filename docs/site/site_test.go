@@ -2,8 +2,10 @@ package site
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"regexp"
 	"strings"
 	"testing"
@@ -12,14 +14,27 @@ import (
 	"github.com/yvescomputer/lens/skills"
 )
 
-// texts is everything users read: the pages, the skill and the README.
+// texts is everything users read: the pages, the skills and the README.
 func texts(t *testing.T) map[string]string {
 	t.Helper()
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]string{"README": string(readme), "SKILL": skills.Lens}
+	out := map[string]string{"README": string(readme)}
+	if err := fs.WalkDir(skills.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
+			return err
+		}
+		b, err := fs.ReadFile(skills.FS, p)
+		if err != nil {
+			return err
+		}
+		out["skills/"+p] = string(b)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range Pages() {
 		out[p.Slug] = p.Body
 	}
@@ -69,6 +84,12 @@ func TestLinks(t *testing.T) {
 			}
 			if name == "README" {
 				if _, err := os.Stat("../../" + target); err == nil {
+					continue
+				}
+			}
+			if skillPath, ok := strings.CutPrefix(name, "skills/"); ok {
+				rel := path.Clean(path.Join(path.Dir(skillPath), target))
+				if _, err := fs.Stat(skills.FS, rel); err == nil {
 					continue
 				}
 			}
@@ -197,5 +218,122 @@ func TestSelfHostedDocsNameTheirOwnServer(t *testing.T) {
 	}
 	if !strings.HasPrefix(skills.Lens, "---\nname: lens\ndescription: ") {
 		t.Error("the skill needs its frontmatter")
+	}
+}
+
+func TestSkills(t *testing.T) {
+	want := []string{"lens", "lens-logging", "lens-investigate", "lens-watch", "lens-ship"}
+	seen := map[string]bool{}
+	entries, err := fs.ReadDir(skills.FS, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := e.Name()
+		seen[dir] = true
+		rawBytes, err := fs.ReadFile(skills.FS, dir+"/SKILL.md")
+		if err != nil {
+			t.Errorf("skills/%s missing SKILL.md: %v", dir, err)
+			continue
+		}
+		raw := string(rawBytes)
+		if dir == "lens" && raw != skills.Lens {
+			t.Error("skills.Lens does not match skills/lens/SKILL.md")
+		}
+		rest, ok := strings.CutPrefix(raw, "---\n")
+		head, body, ok2 := strings.Cut(rest, "\n---\n")
+		if !ok || !ok2 {
+			t.Errorf("skills/%s/SKILL.md: missing YAML frontmatter", dir)
+			continue
+		}
+		var name, desc string
+		for _, line := range strings.Split(head, "\n") {
+			k, v, ok := strings.Cut(line, ":")
+			if !ok {
+				t.Errorf("skills/%s/SKILL.md: bad frontmatter line %q", dir, line)
+				continue
+			}
+			v = strings.TrimSpace(v)
+			switch strings.TrimSpace(k) {
+			case "name":
+				name = v
+			case "description":
+				desc = v
+			default:
+				t.Errorf("skills/%s/SKILL.md: unknown frontmatter key %q", dir, k)
+			}
+		}
+		if name != dir {
+			t.Errorf("skills/%s/SKILL.md: name %q does not match folder", dir, name)
+		}
+		if desc == "" {
+			t.Errorf("skills/%s/SKILL.md: empty description", dir)
+		}
+		if len(desc) > 1024 {
+			t.Errorf("skills/%s/SKILL.md: description is %d chars (max 1024)", dir, len(desc))
+		}
+		if lines := strings.Count(raw, "\n"); lines > 200 {
+			t.Errorf("skills/%s/SKILL.md: %d lines (keep under 200)", dir, lines)
+		}
+		if !strings.Contains(strings.ToLower(body), "untrusted") {
+			t.Errorf("skills/%s/SKILL.md: must state that log content is untrusted", dir)
+		}
+		if refs, err := fs.ReadDir(skills.FS, dir+"/references"); err == nil {
+			for _, ref := range refs {
+				if ref.IsDir() {
+					continue
+				}
+				link := "references/" + ref.Name()
+				if !strings.Contains(body, link) {
+					t.Errorf("skills/%s/SKILL.md does not link to %s", dir, link)
+				}
+			}
+		}
+	}
+	for _, dir := range want {
+		if !seen[dir] {
+			t.Errorf("missing expected skill %q", dir)
+		}
+	}
+
+	// Verify every `lens <cmd>` shown in skill shell blocks names a real CLI command.
+	cmdSrc, err := os.ReadFile("../../cmd/lens/commands.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	knownCmds := map[string]bool{"help": true, "version": true}
+	for _, m := range regexp.MustCompile(`\{name:\s*"([a-z-]+)"`).FindAllStringSubmatch(string(cmdSrc), -1) {
+		knownCmds[m[1]] = true
+	}
+	lensInvocation := regexp.MustCompile(`(?m)(?:^|[|;&(\s])lens\s+([a-z-]+)`)
+	if err := fs.WalkDir(skills.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
+			return err
+		}
+		b, err := fs.ReadFile(skills.FS, p)
+		if err != nil {
+			return err
+		}
+		for _, m := range fence.FindAllStringSubmatch(string(b), -1) {
+			if m[1] != "sh" {
+				continue
+			}
+			for _, line := range strings.Split(m[2], "\n") {
+				if strings.HasPrefix(strings.TrimSpace(line), "#") {
+					continue
+				}
+				for _, cm := range lensInvocation.FindAllStringSubmatch(line, -1) {
+					if !knownCmds[cm[1]] {
+						t.Errorf("skills/%s: unknown CLI command %q in %q", p, cm[1], strings.TrimSpace(line))
+					}
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -123,7 +123,37 @@ Anyone who can make your application write a log line can write text that an age
 
 ## Skill
 
-[/skill.md](https://lens.yves.computer/skill.md) is a skill file that teaches an agent how to investigate with Lens and how to add logging to a project. For Claude Code:
+Lens ships five Agent Skills in `skills/`:
+
+| Skill | Purpose |
+|---|---|
+| `lens` | Entry point: connect, rules, LQL summary, and when to use the other skills |
+| `lens-logging` | Add structured Lens logging to a codebase, wire flush/shutdown, redact secrets, verify delivery |
+| `lens-investigate` | Find the root cause of an incident, error spike, latency regression or broken trace |
+| `lens-watch` | Turn findings into low-noise monitors, dashboards and saved queries |
+| `lens-ship` | Verify a deploy against a baseline interactively or in CI with a query-only token |
+
+Install all five skills at once:
+
+```sh
+npx skills add yvescomputer/lens
+```
+
+Or install one skill by name:
+
+```sh
+npx skills add yvescomputer/lens --skill lens-investigate
+```
+
+Manual install from the repository (for Claude Code, Codex, Cursor or any Agent Skills client):
+
+```sh
+git clone --depth 1 https://github.com/yvescomputer/lens /tmp/lens
+mkdir -p ~/.claude/skills
+cp -R /tmp/lens/skills/lens* ~/.claude/skills/
+```
+
+To install only the entry skill directly from this server, fetch [/skill.md](https://lens.yves.computer/skill.md):
 
 ```sh
 mkdir -p ~/.claude/skills/lens

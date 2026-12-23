@@ -26,6 +26,7 @@ const (
 	setupLife      = 30 * time.Minute // until the code must be claimed
 	setupAgentLife = 2 * time.Hour    // of the agent's token
 	setupKeep      = 7 * 24 * time.Hour
+	maxOpenSetups  = 3 // of one person, not claimed yet
 	maxSetupSteps  = 40
 	maxSetupNote   = 200 // characters
 	maxQuestions   = 5
@@ -79,8 +80,8 @@ func (s *Service) startSetup(w http.ResponseWriter, r *http.Request, a *actor) e
 		Steps: []setupStep{}, Questions: []setupQuestion{}}
 	out.Prompt = "Set up Lens in this project. Read " + out.URL + " and follow it."
 	if err := s.db.Tx(r.Context(), func(tx *sql.Tx) error {
-		// A link that nobody used ends with the next one, so only one is ever open.
-		if _, err := tx.Exec(`DELETE FROM setups WHERE user_id=? AND claimed_at IS NULL`, a.UserID); err != nil {
+		// A second tab must not end the link that was just copied in the first one, but few may be open.
+		if _, err := tx.Exec(`DELETE FROM setups WHERE user_id=? AND claimed_at IS NULL AND id NOT IN (SELECT id FROM setups WHERE user_id=? AND claimed_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?)`, a.UserID, a.UserID, maxOpenSetups-1); err != nil {
 			return err
 		}
 		_, err := tx.Exec(`INSERT INTO setups(id, hash, org_id, user_id, manage, created_at, expires_at) VALUES(?,?,?,?,?,?,?)`,

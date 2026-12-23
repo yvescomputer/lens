@@ -101,10 +101,17 @@ func TestSetup(t *testing.T) {
 func TestSetupLinkEnds(t *testing.T) {
 	e := newEnv(t)
 	ada, _, orgID := e.user("ada@example.com")
-	first := ada.do("POST", "/v1/setups", obj{}).is(201)
-	second := ada.do("POST", "/v1/setups", obj{}).is(201)
 	path := func(r *result) string { return strings.TrimPrefix(r.str("url"), testOrigin) }
+	first := ada.do("POST", "/v1/setups", obj{}).is(201)
+	e.pass(time.Second)
+	kept := ada.do("POST", "/v1/setups", obj{}).is(201)
+	e.pass(time.Second)
+	ada.do("POST", "/v1/setups", obj{}).is(201)
+	ada.do("GET", path(first), nil).is(200)
+	e.pass(time.Second)
+	second := ada.do("POST", "/v1/setups", obj{}).is(201)
 	ada.do("GET", path(first), nil).is(404)
+	ada.do("GET", path(kept), nil).is(200)
 	guide := ada.do("GET", path(second), nil).is(200)
 	if strings.Contains(guide.body, "/v1/monitors") || strings.Contains(guide.body, "`watch`") {
 		t.Error("the agent may not create monitors")
