@@ -1,0 +1,32 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+creds.txt
+*.pem
+*.key
+*.p8
+/data/
+/.secrets/
+# build output
+/bin/
+node_modules/
+dist/
+!internal/webui/dist/.gitkeep
+target/
+.venv/
+__pycache__/
+*.egg-info/
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+*.log
+coverage/
+.pytest_cache/
+.ruff_cache/
+bin/Debug/
+bin/Release/
+obj/
+vendor/bundle/
