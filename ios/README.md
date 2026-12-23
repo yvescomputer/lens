@@ -31,6 +31,16 @@ xcodebuild test-without-building -xctestrun "$X" -destination 'platform=iOS Simu
 `LensUITests/ScreenshotTests` walks every screen in light and dark and attaches a screenshot of each to the
 result bundle. Run it with `TEST_RUNNER_LENS_SHOTS=/some/dir` in the environment to also write the PNGs there.
 
+`LensUITests/LiveServerTests` runs the same flows against a real server, with an account made for testing that has
+a dataset `shop`. It is skipped unless `TEST_RUNNER_LENS_LIVE_EMAIL`, `TEST_RUNNER_LENS_LIVE_PASSWORD`,
+`TEST_RUNNER_LENS_LIVE_INGEST` (an ingest token) and `TEST_RUNNER_LENS_LIVE_SESSION` (a session token, for creating
+a monitor) are set; `TEST_RUNNER_LENS_LIVE_SERVER` defaults to `https://lens.yves.computer`. The test pastes the
+credentials instead of typing them, so they stay out of the test log. `testLiveTwoFactor` turns two-factor on and
+off again. `testLiveLock` needs Face ID enrolled in the simulator
+(`xcrun simctl spawn <id> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1` and
+`... notifyutil -p com.apple.BiometricKit.enrollmentChanged`) and a host loop that reads `match` or `nomatch` from the
+file named by `TEST_RUNNER_LENS_LIVE_FACEID` and sends `notifyutil -p com.apple.BiometricKit_Sim.pearl.<result>`.
+
 ## Mock server
 
 ```sh

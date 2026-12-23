@@ -21,6 +21,8 @@ final class LogsModel {
     private(set) var error: LensError?
     private(set) var truncated = false
     private(set) var stats: QueryStats?
+    /// Warnings the server sent with the last result.
+    private(set) var warnings: [String] = []
     private(set) var services: [String] = []
 
     private(set) var live = LiveState()
@@ -120,6 +122,7 @@ final class LogsModel {
         events = []
         table = nil
         error = nil
+        warnings = []
         services = []
     }
 
@@ -160,6 +163,7 @@ final class LogsModel {
     private func show(_ result: QueryResult) {
         stats = result.stats
         truncated = result.truncated
+        warnings = result.warnings ?? []
         if result.isEventList {
             table = nil
             events = result.events
@@ -172,6 +176,7 @@ final class LogsModel {
     private func fail(_ error: any Error) {
         app?.handle(error)
         self.error = error.lens
+        warnings = []
     }
 
     /// Loads the page before the oldest row shown.

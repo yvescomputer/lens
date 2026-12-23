@@ -240,7 +240,7 @@ final class MockLens: @unchecked Sendable {
     private func query(_ b: [String: Any]) -> MockHTTPServer.Response {
         let q = b["query"] as? String ?? ""
         if let r = q.range(of: "whre") {
-            return error(400, "lql_syntax", "Unknown operator whre.", "Did you mean where?", position: q.utf8.distance(from: q.utf8.startIndex, to: r.lowerBound.samePosition(in: q.utf8)!))
+            return error(400, "invalid_query", "Unknown operator `whre`.", "Did you mean `where`?", position: q.utf8.distance(from: q.utf8.startIndex, to: r.lowerBound.samePosition(in: q.utf8)!))
         }
         let name = Self.match(q, #"\['([a-z0-9_-]+)'\]"#) ?? "web"
         guard let all = events[name] else { return error(404, "dataset_not_found", "No dataset \(name).", "Datasets: \(events.keys.sorted().joined(separator: ", ")).") }
@@ -248,8 +248,12 @@ final class MockLens: @unchecked Sendable {
         let end = parseTime(b["end"] as? String, default: Date())
         let limit = b["limit"] as? Int ?? 1000
         let rows = filter(all, q).filter { $0.time >= start && $0.time < end }
-        let range: [String: Any] = ["dataset": name, "start": iso(start), "end": iso(end), "truncated": false,
+        var range: [String: Any] = ["dataset": name, "start": iso(start), "end": iso(end), "truncated": false,
                                     "stats": ["elapsed_ms": 12.4, "rows_scanned": rows.count, "bytes_scanned": rows.count * 180, "segments": 3]]
+        // Like the server, warn about a compared field that no event has.
+        if let field = Self.match(q, #"where ([a-z_]+) =="#), !Self.knownFields.contains(field) {
+            range["warnings"] = ["No event in this dataset has the field `\(field)`, so it is null everywhere."]
+        }
         if q.contains("summarize") {
             var out = range
             if q.contains("bin(_time") {
@@ -281,6 +285,9 @@ final class MockLens: @unchecked Sendable {
         out["truncated"] = rows.count > limit
         return .json(200, out)
     }
+
+    static let knownFields: Set<String> = ["_time", "_id", "level", "service", "message", "trace_id", "span_id",
+                                           "http", "path", "duration_ms", "user", "region"]
 
     /// Applies the filters the app writes: level/service lists, search text, `field == value`.
     private func filter(_ list: [MockEvent], _ q: String) -> [MockEvent] {

@@ -9,6 +9,11 @@ final class AppLock {
     var isLocked = false
     private(set) var failure: String?
     private var authenticating = false
+    /// Set when the app locks; the first automatic prompt uses it up. After a cancel only the button asks
+    /// again, because closing the system prompt makes the app active once more.
+    private var promptPending = false
+    /// The system prompt; tests replace it.
+    var authenticate: @MainActor (_ reason: String) async -> Bool = AppLock.systemAuthenticate
 
     /// "Face ID", "Touch ID", "Optic ID" or "Passcode".
     static var methodName: String {
@@ -27,14 +32,23 @@ final class AppLock {
     }
 
     func lockIfNeeded() {
-        if enabled { isLocked = true }
+        guard enabled else { return }
+        isLocked = true
+        promptPending = true
+    }
+
+    /// Prompts once after the app locked, when it comes back or the lock screen appears.
+    func unlockAutomatically() async {
+        guard promptPending else { return }
+        promptPending = false
+        await unlock()
     }
 
     func unlock() async {
         guard isLocked, !authenticating else { return }
         authenticating = true
         defer { authenticating = false }
-        if await authenticate(reason: "Unlock Lens") {
+        if await authenticate("Unlock Lens") {
             isLocked = false
             failure = nil
         } else {
@@ -45,13 +59,13 @@ final class AppLock {
     /// Turning the lock on asks once, so nobody locks themselves out by accident.
     func setEnabled(_ on: Bool) async {
         if on {
-            guard await authenticate(reason: "Turn on the app lock") else { return }
+            guard await authenticate("Turn on the app lock") else { return }
         }
         enabled = on
         SharedSettings.appLock = on
     }
 
-    private func authenticate(reason: String) async -> Bool {
+    private static func systemAuthenticate(reason: String) async -> Bool {
         let context = LAContext()
         context.localizedCancelTitle = "Cancel"
         do {
@@ -86,6 +100,6 @@ struct LockScreen: View {
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.paper)
-        .task { await lock.unlock() }
+        .task { await lock.unlockAutomatically() }
     }
 }

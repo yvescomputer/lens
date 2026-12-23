@@ -15,13 +15,18 @@ struct MonitorsView: View {
                 case .failed(let e):
                     ErrorMessage(error: e) { Task { await load() } }
                 case .loaded(let monitors) where monitors.isEmpty:
-                    MessageView(mood: .asleep, title: "No monitors",
-                                message: "A monitor runs an LQL query on a schedule and emails you when the result crosses a threshold.") {
-                        Button { editing = MonitorForm.blank(dataset: model.dataset) } label: {
-                            Text("New monitor").foregroundStyle(Theme.paper)
+                    // Scrollable so pull to refresh finds monitors made elsewhere.
+                    ScrollView {
+                        MessageView(mood: .asleep, title: "No monitors",
+                                    message: "A monitor runs an LQL query on a schedule and emails you when the result crosses a threshold.") {
+                            Button { editing = MonitorForm.blank(dataset: model.dataset) } label: {
+                                Text("New monitor").foregroundStyle(Theme.paper)
+                            }
+                            .buttonStyle(.glassProminent)
                         }
-                        .buttonStyle(.glassProminent)
+                        .containerRelativeFrame(.vertical)
                     }
+                    .refreshable { await load() }
                 case .loaded(let monitors):
                     list(monitors)
                 }

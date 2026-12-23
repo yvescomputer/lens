@@ -19,7 +19,14 @@ struct LogsView: View {
                 }
                 .toolbar { toolbar }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if model.dataset != nil { FilterBar(logs: logs) }
+                    if model.dataset != nil {
+                        VStack(spacing: 0) {
+                            FilterBar(logs: logs)
+                            if !logs.warnings.isEmpty, logs.error == nil, !logs.live.isOn {
+                                QueryWarnings(warnings: logs.warnings)
+                            }
+                        }
+                    }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if logs.live.isOn { LiveBar(logs: logs) }
@@ -326,10 +333,10 @@ struct QueryErrorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Loupe(mood: .alert, size: 56)
-                Text(error.errorDescription ?? "The query failed.")
+                Text(AttributedString(inline: error.errorDescription ?? "The query failed."))
                     .mono(.headline, weight: .bold)
                 if let hint = error.hint {
-                    Text(hint).font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(AttributedString(inline: hint)).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 if let position = error.position {
                     PositionedQuery(lql: lql, position: position)
@@ -342,6 +349,30 @@ struct QueryErrorView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Theme.paper)
+    }
+}
+
+/// Likely mistakes the server found in a query that still ran.
+struct QueryWarnings: View {
+    let warnings: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(warnings, id: \.self) { warning in
+                Label {
+                    Text(AttributedString(inline: warning))
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
+                }
+                .font(.footnote)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Warning: " + warnings.map { String(AttributedString(inline: $0).characters) }.joined(separator: " "))
+        .accessibilityIdentifier("query-warnings")
     }
 }
 

@@ -224,6 +224,8 @@ struct QueryResult: Decodable, Sendable {
     let rows: [[JSONValue]]
     let truncated: Bool
     let stats: QueryStats?
+    /// Likely mistakes in a query that ran, such as a field no event has. Missing when there are none.
+    let warnings: [String]?
 
     /// True when every row is an event (it has the core `_time` column and no aggregation reshaped it).
     var isEventList: Bool {

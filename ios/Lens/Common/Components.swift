@@ -83,10 +83,10 @@ struct InlineError: View {
                 .foregroundStyle(Theme.error)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(error.errorDescription ?? "Something went wrong.")
+                Text(AttributedString(inline: error.errorDescription ?? "Something went wrong."))
                     .font(.subheadline)
                 if let hint = error.hint {
-                    Text(hint)
+                    Text(AttributedString(inline: hint))
                         .font(.footnote)
                         .foregroundStyle(Theme.secondary)
                 }
@@ -203,5 +203,13 @@ enum Clipboard {
     static func copy(_ text: String) {
         UIPasteboard.general.string = text
         UIAccessibility.post(notification: .announcement, argument: "Copied")
+    }
+}
+
+extension AttributedString {
+    /// Server messages mark names as `code`; this shows them in a monospaced font instead of with backticks.
+    init(inline text: String) {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        self = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }

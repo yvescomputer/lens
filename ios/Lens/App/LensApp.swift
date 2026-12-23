@@ -23,7 +23,7 @@ struct LensApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background: model.lock.lockIfNeeded()
-            case .active where model.lock.isLocked: Task { await model.lock.unlock() }
+            case .active where model.lock.isLocked: Task { await model.lock.unlockAutomatically() }
             default: break
             }
         }

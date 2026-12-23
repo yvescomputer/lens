@@ -93,9 +93,9 @@ struct ClientTests {
 
     @Test func apiErrorsCarryCodeHintPositionAndRetryAfter() async throws {
         let c = client { _ in
-            self.json(#"{"error":{"code":"lql_syntax","message":"Unknown operator whre.","hint":"Did you mean where?","position":10}}"#, status: 400)
+            self.json(#"{"error":{"code":"invalid_query","message":"Unknown operator `whre`.","hint":"Did you mean `where`?","position":10}}"#, status: 400)
         }
-        await #expect(throws: LensError.api(status: 400, code: "lql_syntax", message: "Unknown operator whre.", hint: "Did you mean where?", position: 10, retryAfter: nil)) {
+        await #expect(throws: LensError.api(status: 400, code: "invalid_query", message: "Unknown operator `whre`.", hint: "Did you mean `where`?", position: 10, retryAfter: nil)) {
             _ = try await c.query(QueryInput(query: "['web'] | whre x", start: nil, end: nil, limit: nil))
         }
         let limited = client { _ in self.json(#"{"error":{"code":"rate_limited","message":"Too many requests."}}"#, status: 429, headers: ["Retry-After": "7"]) }
@@ -231,6 +231,20 @@ struct ModelTests {
                          traceID: "t", attrs: ["n": .int(1)])
         let decoded = try JSONDecoder.lens.decode(LogEvent.self, from: Data(e.json.compactJSON.utf8))
         #expect(decoded == e)
+    }
+
+    @Test func queryWarningsDecode() throws {
+        let body = #"{"dataset":"shop","columns":[{"name":"Count","type":"long"}],"rows":[[0]],"truncated":false,"warnings":["No event in this dataset has the field `x`, so it is null everywhere."]}"#
+        let result = try JSONDecoder.lens.decode(QueryResult.self, from: Data(body.utf8))
+        #expect(result.warnings == ["No event in this dataset has the field `x`, so it is null everywhere."])
+        let without = try JSONDecoder.lens.decode(QueryResult.self, from: Data(#"{"dataset":"shop","columns":[],"rows":[],"truncated":false}"#.utf8))
+        #expect(without.warnings == nil)
+    }
+
+    @Test func inlineCodeLosesItsBackticks() {
+        let text = AttributedString(inline: "Unknown operator `whre`.")
+        #expect(String(text.characters) == "Unknown operator whre.")
+        #expect(String(AttributedString(inline: "no markup").characters) == "no markup")
     }
 
     @Test func emptyStringsAreUnset() throws {

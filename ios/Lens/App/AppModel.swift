@@ -95,6 +95,8 @@ final class AppModel {
             let list = try await client.datasets().sorted { $0.name < $1.name }
             datasets = list
             datasetsError = nil
+            // Lets Siri and Spotlight offer "Show errors in <dataset>" for these datasets.
+            LensShortcuts.updateAppShortcutParameters()
             let saved = SharedSettings.dataset
             if dataset == nil || !list.contains(where: { $0.name == dataset }) {
                 dataset = list.first { $0.name == saved }?.name ?? list.first?.name
@@ -136,6 +138,7 @@ final class AppModel {
         signedOutNotice = notice
         phase = .signedOut
         WidgetCenter.shared.reloadAllTimelines()
+        LensShortcuts.updateAppShortcutParameters()
     }
 
     /// Ends the session when the server no longer accepts it; other errors are left to the screen.

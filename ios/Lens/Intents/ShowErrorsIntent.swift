@@ -57,7 +57,9 @@ struct LensShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: ShowErrorsIntent(),
                     phrases: ["Show errors in \(\.$dataset) in \(.applicationName)",
-                              "Show \(.applicationName) errors in \(\.$dataset)"],
+                              "Show \(.applicationName) errors in \(\.$dataset)",
+                              // Without a dataset in the phrase, the shortcut asks for one.
+                              "Show errors in \(.applicationName)"],
                     shortTitle: "Show Errors",
                     systemImageName: "exclamationmark.triangle")
     }
