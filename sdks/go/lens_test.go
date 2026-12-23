@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -81,6 +82,40 @@ func TestGoValues(t *testing.T) {
 	delete(events[0], "_time")
 	if err := compare("event", want, any(events[0])); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestValuesWithPointerMethods(t *testing.T) {
+	type job struct {
+		Size big.Int
+		Link url.URL
+	}
+	u, _ := url.Parse("https://ann:hunter2@example.com/x")
+	events := record(t, lens.Config{}, func(log *lens.Logger) {
+		log.Info(ctx, "x", lens.Fields{"job": &job{*big.NewInt(5), *u}, "url": *u})
+	})
+	want := object{"Size": 5.0, "Link": "https://ann:xxxxx@example.com/x"}
+	if err := compare("job", want, events[0]["job"]); err != nil || events[0]["url"] != want["Link"] {
+		t.Errorf("%v, %v", err, events[0]["url"])
+	}
+}
+
+func TestHugeObjectGraphs(t *testing.T) {
+	var graph any = 1
+	for range 8 { // 100 references per level, 10^16 values
+		level := make([]any, 100)
+		for i := range level {
+			level[i] = graph
+		}
+		graph = level
+	}
+	start := time.Now()
+	events := record(t, lens.Config{}, func(log *lens.Logger) {
+		log.Info(ctx, "x", lens.Fields{"graph": graph, "trace_id": "t"})
+	})
+	raw, _ := json.Marshal(events[0])
+	if time.Since(start) > 2*time.Second || !strings.Contains(string(raw), "[too big]") || events[0]["trace_id"] != "t" {
+		t.Errorf("took %v: %.200s", time.Since(start), raw)
 	}
 }
 
@@ -192,6 +227,55 @@ func TestMiddleware(t *testing.T) {
 	}
 	if failed["level"] != "error" || !strings.Contains(failed["error"].(object)["stack"].(string), "TestMiddleware") || len(failed["trace_id"].(string)) != 32 {
 		t.Errorf("panic event: %v", failed)
+	}
+}
+
+func TestMiddlewareKeepsTheWriterUsable(t *testing.T) {
+	events := record(t, lens.Config{}, func(log *lens.Logger) {
+		h := log.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/copy" {
+				_, _ = io.Copy(w, strings.NewReader("copied"))
+				return
+			}
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")
+			conn.Close()
+		}))
+		handled := make(chan bool, 2)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.ServeHTTP(w, r)
+			handled <- true
+		}))
+		defer srv.Close()
+		for _, path := range []string{"/copy", "/socket"} {
+			res, err := http.Get(srv.URL + path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			<-handled
+		}
+	})
+	if len(events) != 2 || events[0]["http"].(object)["bytes"] != 6.0 || events[1]["message"] != "GET /socket 101" {
+		t.Errorf("got %v", events)
+	}
+}
+
+type panicking struct{}
+
+func (panicking) RoundTrip(*http.Request) (*http.Response, error) { panic("boom") }
+
+func TestPanickingClientDoesNotReachTheApp(t *testing.T) {
+	stderr := captureStderr(t)
+	log := lens.New(lens.Config{Token: "x", HTTPClient: &http.Client{Transport: panicking{}}, RetryBase: time.Millisecond})
+	log.Info(ctx, "x")
+	log.Close()
+	if out := stderr(); !strings.Contains(out, "after 5 tries") {
+		t.Errorf("got %q", out)
 	}
 }
 

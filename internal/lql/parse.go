@@ -435,7 +435,7 @@ func (p *parser) parseOp(pos at) (op, error) {
 		default:
 			return nil, errf(t.pos, hint, "Expected `*`, text in quotes or a name but found %s.", t.describe())
 		}
-		if part.lit == "" && prev.lit == "" {
+		if part.lit == "" && prev.lit == "" && !(part.star && prev.name != "") {
 			return nil, errAt(t.pos, "Two captures in a row are ambiguous.", "Put the text between them in quotes. "+hint)
 		}
 		o.parts = append(o.parts, part)

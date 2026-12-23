@@ -1,0 +1,9 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+gemspec
+
+gem "minitest"
+gem "rails" # for test/rails_test.rb, which is skipped without it
+gem "rake"

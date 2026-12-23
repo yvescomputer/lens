@@ -81,7 +81,7 @@ export function withLens<A extends [Request, ...unknown[]], R>(
       return await withContext({ request_id: requestId }, () =>
         lens.span(
           `${request.method} ${options.route ?? path}`,
-          { method: request.method, path, route: options.route, ...options.fields?.(...args), traceparent: request.headers.get('traceparent') },
+          { method: request.method, path, route: options.route, ...extra(options.fields, args), traceparent: request.headers.get('traceparent') },
           async (span) => {
             const result = await handler(...args)
             if (result instanceof Response) {
@@ -94,6 +94,15 @@ export function withLens<A extends [Request, ...unknown[]], R>(
     } finally {
       finish()
     }
+  }
+}
+
+function extra<A extends unknown[]>(fields: RouteOptions<A>['fields'], args: A): Fields | undefined {
+  try {
+    return fields?.(...args)
+  } catch (error) {
+    lens.warn('The fields option of withLens threw', { error })
+    return undefined
   }
 }
 
@@ -120,11 +129,7 @@ const MAX_BROWSER_EVENTS = 500
  * Only same-origin requests are accepted; put it behind your own rate limit if the site is public. */
 export function browserRoute(options: { service?: string } = {}): (request: Request) => Promise<Response> {
   return async (request) => {
-    const origin = request.headers.get('origin')
-    const site = request.headers.get('sec-fetch-site')
-    if ((site && site !== 'same-origin') || (origin && new URL(origin).host !== (request.headers.get('host') ?? new URL(request.url).host))) {
-      return new Response(null, { status: 403 })
-    }
+    if (!sameOrigin(request)) return new Response(null, { status: 403 })
     const body = await readLimited(request, MAX_BROWSER_BODY)
     if (body === undefined) return new Response(null, { status: 413 })
     for (const line of body.split('\n').slice(0, MAX_BROWSER_EVENTS)) {
@@ -143,6 +148,14 @@ export function browserRoute(options: { service?: string } = {}): (request: Requ
     finish()
     return new Response(null, { status: 204 })
   }
+}
+
+function sameOrigin(request: Request): boolean {
+  const site = request.headers.get('sec-fetch-site')
+  if (site) return site === 'same-origin'
+  // Browsers without that header still send Origin with a POST.
+  const origin = request.headers.get('origin')?.replace(/^https?:\/\//, '')
+  return origin !== undefined && origin === (request.headers.get('host') ?? new URL(request.url).host)
 }
 
 async function readLimited(request: Request, limit: number): Promise<string | undefined> {

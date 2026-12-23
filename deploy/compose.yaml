@@ -1,0 +1,52 @@
+# One container behind a reverse proxy. README.md in this folder explains the setup.
+name: lens
+
+services:
+  lens:
+    image: ${LENS_IMAGE:-lens}
+    build:
+      context: ..
+    restart: unless-stopped
+    env_file:
+      - ${LENS_ENV_FILE:-/etc/lens/lens.env}
+    environment:
+      LENS_DATA: /data
+      LENS_ROOT_KEY_FILE: /keys/root.key
+      LENS_LISTEN: 0.0.0.0:8080
+    volumes:
+      - /var/lib/lens:/data
+      - /etc/lens/root.key:/keys/root.key:ro
+    # No ports on the host: only containers on this network, such as the proxy, can reach Lens.
+    networks:
+      - lens_edge
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    mem_limit: 8g
+    cpus: 8
+    ulimits:
+      core: 0 # a core dump would hold keys
+      nofile: 65536
+    # Time to finish requests and write what is still in memory.
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "lensd", "healthcheck"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+
+networks:
+  lens_edge:
+    external: true

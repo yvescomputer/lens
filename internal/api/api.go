@@ -57,6 +57,10 @@ type API struct {
 	closeTails context.CancelFunc
 	tailsDone  context.Context
 	heartbeat  time.Duration
+
+	healthMu sync.Mutex
+	healthAt time.Time
+	healthOK bool
 }
 
 const (
@@ -66,6 +70,7 @@ const (
 	queryTimeout     = 60 * time.Second
 	queryWait        = 15 * time.Second
 	tailHeartbeat    = 15 * time.Second
+	healthFresh      = 2 * time.Second
 )
 
 func New(d Deps) (*API, error) {

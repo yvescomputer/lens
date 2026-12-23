@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -153,11 +154,14 @@ func mergeMCP(path string, entry map[string]any) error {
 	}
 	servers["lens"] = entry
 	doc["mcpServers"] = servers
-	out, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false) // keep & and < in other servers' URLs readable
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(doc); err != nil {
 		return err
 	}
-	return writePrivate(path, append(out, '\n'))
+	return writePrivate(path, out.Bytes())
 }
 
 func shellJoin(args []string) string {

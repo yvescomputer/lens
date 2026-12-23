@@ -109,6 +109,9 @@ textarea {
   background: var(--ink);
   color: var(--paper);
 }
+legend {
+  padding: 0;
+}
 [hidden] {
   display: none !important;
 }
@@ -236,6 +239,10 @@ textarea {
 .input::placeholder {
   color: var(--ink-3);
 }
+.input[readonly] {
+  border-color: var(--line);
+  background: none;
+}
 .input[aria-invalid='true'] {
   border-color: var(--error);
 }
@@ -281,6 +288,19 @@ textarea {
   color: var(--ink-2);
 }
 
+.form {
+  display: grid;
+  gap: 16px;
+  max-width: 460px;
+}
+.form .actions,
+.dialog-form .actions {
+  margin-top: 2px;
+}
+.dialog-form {
+  display: grid;
+  gap: 16px;
+}
 /* Tables */
 .table {
   width: 100%;
@@ -356,6 +376,26 @@ textarea {
   color: var(--error);
 }
 
+/* A row of choices, one picked */
+.segments {
+  display: flex;
+  gap: 4px;
+}
+.segments button {
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  font: 400 12px/1.5 var(--mono);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.segments button[aria-selected='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
 /* Overlays */
 dialog {
   width: min(560px, calc(100vw - 24px));
@@ -399,19 +439,17 @@ dialog::backdrop {
   display: inline-block;
 }
 .popover {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  inset: auto;
   min-width: 200px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
   border: 1px solid var(--ink);
   border-radius: 4px;
   background: var(--paper);
-}
-.popover.right {
-  left: auto;
-  right: 0;
+  color: var(--ink);
   text-align: left;
 }
 .menu {
@@ -497,6 +535,23 @@ kbd {
   padding-right: 84px;
 }
 
+@media (max-width: 760px) {
+  /* Above the code, where it hides nothing. */
+  .code.has-copy {
+    display: flex;
+    flex-direction: column;
+  }
+  .code.has-copy pre {
+    padding: 4px 14px 14px;
+  }
+  .code .btn {
+    position: static;
+    order: -1;
+    align-self: end;
+    margin: 6px 6px 0 0;
+  }
+}
+
 .skip {
   position: absolute;
   z-index: 100;
@@ -513,6 +568,7 @@ kbd {
   .btn.small,
   .select.small,
   .input.small,
+  .segments button,
   .menu-item {
     min-height: 40px;
   }
@@ -524,6 +580,7 @@ kbd {
   .select,
   textarea {
     font-size: 16px;
+    line-height: 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -542,4 +599,20 @@ kbd {
   dialog {
     border-color: ButtonText;
   }
+}
+
+/* A message in the middle of an otherwise empty page */
+.centre {
+  display: grid;
+  gap: 16px;
+  place-content: center;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+  outline: none;
+}
+.centre p {
+  max-width: 48ch;
+  color: var(--ink-2);
 }

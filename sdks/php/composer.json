@@ -1,0 +1,38 @@
+{
+    "name": "yvescomputer/lens",
+    "description": "Structured logs for Lens: PSR-3 logger and Monolog handler",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["log", "logging", "psr-3", "monolog", "observability"],
+    "homepage": "https://github.com/yvescomputer/lens",
+    "require": {
+        "php": ">=8.2",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-zlib": "*",
+        "psr/log": "^2.0 || ^3.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "monolog/monolog": "^3.0",
+        "phpstan/phpstan": "^2.0",
+        "phpunit/phpunit": "^11.0"
+    },
+    "suggest": {
+        "monolog/monolog": "For MonologHandler, version 3"
+    },
+    "provide": {
+        "psr/log-implementation": "3.0.0"
+    },
+    "autoload": {
+        "psr-4": { "YvesComputer\\Lens\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "YvesComputer\\Lens\\Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "format": "php-cs-fixer fix",
+        "check": ["php-cs-fixer check --diff", "phpstan analyse", "phpunit"]
+    }
+}

@@ -300,6 +300,12 @@ func (t *transport) send(body []byte) result {
 }
 
 func (t *transport) post(body []byte) (status int, retryAfter time.Duration, err error) {
+	// Config.HTTPClient runs the app's code here, where a panic would end the program.
+	defer func() {
+		if p := recover(); p != nil {
+			retryAfter, err = -1, fmt.Errorf("panic: %v", p)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(t.ctx, requestTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.endpoint, bytes.NewReader(body))

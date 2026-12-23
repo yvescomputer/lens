@@ -41,6 +41,7 @@ type result struct {
 	Columns   []core.Column   `json:"columns"`
 	Rows      [][]any         `json:"rows"`
 	Truncated bool            `json:"truncated"`
+	Warnings  []string        `json:"warnings,omitempty"`
 	Stats     core.QueryStats `json:"stats"`
 }
 
@@ -48,7 +49,6 @@ type queryFlags struct {
 	span
 	limit  int
 	ndjson bool
-	file   string
 }
 
 func (q *queryFlags) flags(fs *flag.FlagSet) {
@@ -81,6 +81,11 @@ func runQuery(a *app, ctx context.Context, args []string) error {
 	if err := a.call(ctx, "POST", "/v1/query", in, &res); err != nil {
 		return a.pointAt(text, err)
 	}
+	if q.ndjson || !a.json {
+		for _, w := range res.Warnings {
+			fmt.Fprintln(a.err, "warning: "+cell(w))
+		}
+	}
 	if q.ndjson {
 		w := bufio.NewWriter(a.out)
 		for _, row := range res.Rows {
@@ -112,6 +117,11 @@ func visible(res result) ([]string, [][]string) {
 				head, keep = append(head, c.Name), append(keep, i)
 				break
 			}
+		}
+	}
+	if keep == nil { // every value is empty, which the reader should see
+		for i, c := range res.Columns {
+			head, keep = append(head, c.Name), append(keep, i)
 		}
 	}
 	rows := make([][]string, len(res.Rows))

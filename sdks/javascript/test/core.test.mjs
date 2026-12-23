@@ -158,17 +158,55 @@ test('no token and no console means no work at all', () => {
 })
 
 test('local output: pretty and json', () => {
+  const out = globalThis[Symbol.for('@yvescomputer/lens/1')].console
   const seen = []
-  const original = process.stdout.write
-  process.stdout.write = (chunk) => seen.push(String(chunk)) > 0
+  const original = out.info
+  out.info = (line) => seen.push(line)
   try {
     createLens({ token: '', console: 'pretty', service: 'api' }).info('hello there', { user: 'ann', note: 'two words', password: 'x' })
     createLens({ token: '', console: 'json', service: 'api' }).info('hello', { n: 1 })
   } finally {
-    process.stdout.write = original
+    out.info = original
   }
-  assert.match(seen[0], /^\d\d:\d\d:\d\d\.\d{3} INFO {2}hello there user=ann note="two words" password=\[redacted\]\n$/)
+  assert.match(seen[0], /^\d\d:\d\d:\d\d\.\d{3} INFO {2}hello there user=ann note="two words" password=\[redacted\]$/)
   assert.deepEqual((({ level, message, service, n }) => ({ level, message, service, n }))(JSON.parse(seen[1])), { level: 'info', message: 'hello', service: 'api', n: 1 })
+})
+
+test('other argument orders keep everything', async () => {
+  const [a, b, c, d] = await collect((log) => {
+    log.info({ user: 1 }, 'pino order')
+    log.info({ message: 'from the object', user: 2 })
+    log.error(new RangeError('bad'), { user: 3 })
+    log.error('text', new RangeError('bad'))
+  })
+  assert.deepEqual([a.message, a.user], ['pino order', 1])
+  assert.deepEqual([b.message, b.user], ['from the object', 2])
+  assert.deepEqual([c.message, c.user, c.error.type], ['bad', 3, 'RangeError'])
+  assert.deepEqual([d.message, d.error.type], ['text', 'RangeError'])
+})
+
+test('a huge object graph is cut instead of blocking the app', async () => {
+  let graph = { leaf: 1 }
+  for (let i = 0; i < 9; i++) graph = Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`k${k}`, graph]))
+  const [event, after] = await collect((log) => {
+    const start = performance.now()
+    log.info('graph', { graph })
+    assert.ok(performance.now() - start < 1000)
+    log.info('after', { list: Array(200_000).fill(1) })
+  })
+  assert.equal(event.message, 'graph')
+  assert.equal(after.list.length, 50_000)
+  assert.equal(after.list.at(-1), '[too big]')
+})
+
+test('close says how many events it had to leave', async () => {
+  const warnings = watchWarnings()
+  const log = createLens({ token: 'secret-token', url: 'https://example.com', maxBatchEvents: 2, closeTimeoutMs: 50, fetch: () => new Promise(() => {}) })
+  for (let i = 0; i < 5; i++) log.info('x')
+  await log.close()
+  warnings.stop()
+  assert.equal(warnings.lines.length, 1)
+  assert.match(warnings.lines[0], /could not deliver 5 events/)
 })
 
 test('partial failures and bad urls warn once, never with the token', async () => {

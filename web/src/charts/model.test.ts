@@ -30,3 +30,9 @@ it('makes round ticks', () => {
   expect(ticks(0.9)).toEqual([0, 0.5])
   expect(ticks(0)).toEqual([0])
 })
+
+it('keeps the first bucket when it begins before the range', () => {
+  const r = result([['_time', 'datetime'], ['n', 'long']], [[t(0), 7], [t(1), 2]])
+  const m = timeModel({ ...r, start: new Date(Date.parse(t(0)) + 20_000).toISOString() })!
+  expect(m.series[0]!.values.slice(0, 2)).toEqual([7, 2])
+})

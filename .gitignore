@@ -12,7 +12,9 @@ creds.txt
 /bin/
 node_modules/
 dist/
-!internal/webui/dist/.gitkeep
+!internal/webui/dist/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
 target/
 .venv/
 __pycache__/

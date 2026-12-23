@@ -37,7 +37,7 @@ func (s *Service) patchOrg(w http.ResponseWriter, r *http.Request, a *actor) err
 	if _, err := s.db.ExecContext(ctx, `UPDATE orgs SET name=? WHERE id=?`, name, id); err != nil {
 		return err
 	}
-	s.audit(ctx, []string{id}, a.Name, a.Kind, s.ClientIP(r), "org.renamed", id, map[string]any{"name": name})
+	s.audit(ctx, []string{id}, a.Name, a.Kind, s.ClientIP(r), "org.rename", id, map[string]any{"name": name})
 	httpx.JSON(w, 200, orgJSON{id, name, role})
 	return nil
 }
@@ -148,7 +148,7 @@ func (s *Service) patchMember(w http.ResponseWriter, r *http.Request, a *actor) 
 	if u == nil {
 		return errNoMember
 	}
-	s.Audit(ctx, a.Principal, r, "member.role_changed", u.email, map[string]any{"from": old, "to": in.Role})
+	s.Audit(ctx, a.Principal, r, "member.role_change", u.email, map[string]any{"from": old, "to": in.Role})
 	httpx.JSON(w, 200, map[string]any{"user_id": u.id, "email": u.email, "name": u.name, "role": in.Role, "two_factor": u.twoFactor()})
 	return nil
 }
@@ -176,7 +176,7 @@ func (s *Service) deleteMember(w http.ResponseWriter, r *http.Request, a *actor)
 		return err
 	}
 	if u != nil {
-		s.Audit(ctx, a.Principal, r, "member.removed", u.email, nil)
+		s.Audit(ctx, a.Principal, r, "member.remove", u.email, nil)
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -271,7 +271,7 @@ func (s *Service) createInvite(w http.ResponseWriter, r *http.Request, a *actor)
 	}, mailLifetime); err != nil {
 		return err
 	}
-	s.Audit(ctx, a.Principal, r, "invite.created", email, map[string]any{"role": in.Role})
+	s.Audit(ctx, a.Principal, r, "invite.create", email, map[string]any{"role": in.Role})
 	httpx.JSON(w, 201, inv)
 	return nil
 }
@@ -289,7 +289,7 @@ func (s *Service) deleteInvite(w http.ResponseWriter, r *http.Request, a *actor)
 	if err != nil {
 		return err
 	}
-	s.Audit(ctx, a.Principal, r, "invite.deleted", email, nil)
+	s.Audit(ctx, a.Principal, r, "invite.delete", email, nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -329,7 +329,7 @@ func (s *Service) acceptInvite(w http.ResponseWriter, r *http.Request, a *actor)
 	}); err != nil {
 		return err
 	}
-	s.audit(ctx, []string{org.ID}, a.Name, a.Kind, s.ClientIP(r), "invite.accepted", a.user.email, map[string]any{"role": org.Role})
+	s.audit(ctx, []string{org.ID}, a.Name, a.Kind, s.ClientIP(r), "invite.accept", a.user.email, map[string]any{"role": org.Role})
 	httpx.JSON(w, 200, map[string]any{"org": org})
 	return nil
 }

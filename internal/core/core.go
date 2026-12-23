@@ -60,13 +60,16 @@ type QueryStats struct {
 }
 
 type QueryResult struct {
-	Dataset   string     `json:"dataset"`
-	Start     time.Time  `json:"start"`
-	End       time.Time  `json:"end"`
-	Columns   []Column   `json:"columns"`
-	Rows      [][]any    `json:"rows"`
-	Truncated bool       `json:"truncated"` // more rows existed than the limit
-	Stats     QueryStats `json:"stats"`
+	Dataset   string    `json:"dataset"`
+	Start     time.Time `json:"start"`
+	End       time.Time `json:"end"`
+	Columns   []Column  `json:"columns"`
+	Rows      [][]any   `json:"rows"`
+	Truncated bool      `json:"truncated"` // more rows existed than the limit
+	// Warnings are plain sentences about a query that ran but may not mean what was
+	// intended, such as a field no event has. Every surface shows them.
+	Warnings []string   `json:"warnings,omitempty"`
+	Stats    QueryStats `json:"stats"`
 }
 
 type Field struct {

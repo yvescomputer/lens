@@ -192,6 +192,16 @@ impl Drop for Transport {
     }
 }
 
+/// If the sender ever panics, flush and close must not wait for it.
+impl Drop for Sender {
+    fn drop(&mut self) {
+        let mut state = self.shared.lock();
+        state.closed = true;
+        state.stop = true;
+        self.shared.done.notify_all();
+    }
+}
+
 enum Outcome {
     Delivered,
     /// The server said no, a retry cannot help.
@@ -336,12 +346,13 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
 
 /// Parses the one date form that servers may send: `Sun, 06 Nov 1994 08:49:37 GMT`.
 fn http_date(value: &str) -> Option<SystemTime> {
-    let mut parts = value.split_once(", ")?.1.split([' ', ':']);
-    let day: u64 = parts.next()?.parse().ok()?;
-    let month = "JanFebMarAprMayJunJulAugSepOctNovDec".find(parts.next()?)? as u64 / 3 + 1;
-    let year: u64 = parts.next()?.parse().ok().filter(|y| (1970..10_000).contains(y))?;
-    let mut time = || parts.next()?.parse::<u64>().ok();
-    let (hour, minute, second) = (time()?, time()?, time()?);
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let parts: Vec<_> = value.split_once(", ")?.1.split([' ', ':']).collect();
+    let number = |i: usize, range: std::ops::RangeInclusive<u64>| parts.get(i)?.parse().ok().filter(|n| range.contains(n));
+    let day = number(0, 1..=31)?;
+    let month = MONTHS.iter().position(|m| Some(m) == parts.get(1))? as u64 + 1;
+    let year = number(2, 1970..=9999)?;
+    let (hour, minute, second) = (number(3, 0..=23)?, number(4, 0..=59)?, number(5, 0..=60)?);
     let (y, m) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
     let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + day - 1 - 719_468;
     Some(SystemTime::UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
@@ -371,7 +382,11 @@ mod tests {
     fn reads_http_dates() {
         let at = http_date("Sun, 06 Nov 1994 08:49:37 GMT").unwrap();
         assert_eq!(crate::encode::rfc3339(at), "1994-11-06T08:49:37.000000Z");
-        assert_eq!(http_date("tomorrow"), None);
+        for bad in
+            ["", "tomorrow", "Sun, 00 Nov 1994 08:49:37 GMT", "Sun, 06 Nov 1994 08:49", "Sun, 99999999999999999999 Nov 1994 08:49:37 GMT"]
+        {
+            assert_eq!(http_date(bad), None, "{bad}");
+        }
     }
 
     #[test]

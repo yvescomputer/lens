@@ -4,7 +4,7 @@ use std::fmt::Debug;
 use serde_json::Value;
 use tracing_core::field::{Field, Visit};
 use tracing_core::span::{Attributes, Id, Record};
-use tracing_core::{Event, Metadata, Subscriber};
+use tracing_core::{Event, Subscriber};
 use tracing_subscriber::layer::Context;
 use tracing_subscriber::registry::LookupSpan;
 
@@ -37,9 +37,7 @@ impl Logger {
 struct SpanFields(Fields);
 
 impl<S: Subscriber + for<'a> LookupSpan<'a>> tracing_subscriber::Layer<S> for Layer {
-    fn enabled(&self, _: &Metadata<'_>, _: Context<'_, S>) -> bool {
-        true // the level is checked per event, returning false here would silence the other layers too
-    }
+    // The level is checked per event: `enabled` would silence the other layers too.
 
     fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
         if let Some(span) = ctx.span(id) {

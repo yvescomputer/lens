@@ -78,7 +78,7 @@ func TestAccessMatrix(t *testing.T) {
 			for _, dataset := range []string{"web", "secret"} {
 				t.Run(fmt.Sprintf("%s/%s/%s", pattern, who, dataset), func(t *testing.T) {
 					h := newHarness(t, nil)
-					h.api.closeTails() // a tail answers and ends at once
+					close(h.engine.tail) // a tail answers and ends at once
 					h.must(201, "owner", "POST", "/v1/datasets", `{"name":"web"}`)
 					h.must(201, "owner", "POST", "/v1/datasets", `{"name":"secret"}`)
 					q := fmt.Sprintf(`"query":"['%s'] | count"`, dataset)

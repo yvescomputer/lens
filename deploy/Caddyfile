@@ -1,0 +1,13 @@
+# Caddy gets the certificate itself, speaks TLS 1.3 with the post-quantum key exchange
+# X25519MLKEM768, and passes the client address in X-Forwarded-For.
+lens.example.com {
+	reverse_proxy lens:8080 {
+		# Live tail is a stream: pass every event on at once.
+		flush_interval -1
+	}
+
+	# Lens compresses its own pages. This is for large query results.
+	encode zstd gzip {
+		match header Content-Type application/json*
+	}
+}

@@ -108,7 +108,7 @@ func (s *Service) mail(m *Monitor, kind string, value *float64, to string) core.
 	}
 }
 
-func (s *Service) link(m *Monitor) string { return s.origin + "/monitors/" + m.ID }
+func (s *Service) link(m *Monitor) string { return s.origin + "/app/monitors/" + m.ID }
 
 type payload struct {
 	ID      string         `json:"id"`

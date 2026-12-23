@@ -1,8 +1,9 @@
 import {
-  createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore,
+  createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject,
 } from 'react'
 import type { ApiError } from '../api'
+import { A } from '../router'
 
 /* Toasts */
 let toasts: { id: number; text: string }[] = []
@@ -68,11 +69,14 @@ export function Code({ children, label, copyable = true }: { children: string; l
 }
 
 /* Messages */
+/** Server messages mark names and values with backticks. */
+export const ticked = (text: string) => text.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))
+
 export function Problem({ error, children }: { error?: ApiError; children?: ReactNode }) {
   if (!error) return null
   return (
     <div className="notice bad" role="alert">
-      {error.message} {error.hint && <span className="hint">{error.hint}</span>}
+      {ticked(error.message)} {error.hint && <span className="hint">{ticked(error.hint)}</span>}
       {children}
     </div>
   )
@@ -127,6 +131,8 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   useEffect(() => {
     const d = ref.current!
     if (!d.open) d.showModal()
+    // The browser would start at the Close button.
+    d.querySelector<HTMLElement>('.dialog-body :is(input:not([type=hidden], [type=checkbox]), textarea, select)')?.focus()
     return () => d.close()
   }, [])
   return (
@@ -176,9 +182,30 @@ export function Popover({ button, label, buttonClass = 'btn', align = 'left', ch
     trigger.current?.focus()
   }
   useDismiss(root, open, () => setOpen(false))
-  useEffect(() => {
-    if (open) root.current?.querySelector<HTMLElement>(`#${CSS.escape(id)} :is(input, button, a, select)`)?.focus({ preventScroll: true })
-  }, [open, id])
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const el = panel.current!
+    // The top layer keeps the panel above dialogs and out of any scroll container's clipping.
+    el.showPopover()
+    const place = () => {
+      const t = trigger.current!.getBoundingClientRect()
+      const { offsetWidth: w, offsetHeight: h } = el
+      const x = align === 'right' ? t.right - w : t.left
+      const below = t.bottom + 4 + h <= innerHeight - 8 || t.top < innerHeight - t.bottom
+      el.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`
+      el.style.top = below ? `${t.bottom + 4}px` : `${Math.max(8, t.top - 4 - h)}px`
+      el.style.maxHeight = `${(below ? innerHeight - t.bottom : t.top) - 12}px`
+    }
+    place()
+    el.querySelector<HTMLElement>('input, button, a, select')?.focus({ preventScroll: true })
+    addEventListener('resize', place)
+    addEventListener('scroll', place, true)
+    return () => {
+      removeEventListener('resize', place)
+      removeEventListener('scroll', place, true)
+    }
+  }, [open, align])
   return (
     <div
       className="popover-anchor"
@@ -197,7 +224,7 @@ export function Popover({ button, label, buttonClass = 'btn', align = 'left', ch
         {button}
       </button>
       {open && (
-        <div id={id} className={`${panelClass} ${align === 'right' ? 'right' : ''}`}>
+        <div id={id} ref={panel} popover="manual" className={panelClass}>
           <PopoverContext value={close}>{children}</PopoverContext>
         </div>
       )}
@@ -213,7 +240,7 @@ export function MenuItem({ children, onPick, href, hint }: { children: ReactNode
       {hint && <span className="dim">{hint}</span>}
     </>
   )
-  if (href) return <a className="menu-item" href={href}>{inside}</a>
+  if (href) return <A className="menu-item" href={href} onClick={close}>{inside}</A>
   return (
     <button type="button" className="menu-item" onClick={() => { close(); onPick?.() }}>
       {inside}

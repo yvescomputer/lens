@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -118,10 +119,10 @@ func (a *app) fail(err error) int {
 		a.printError(e)
 	}
 	switch {
+	case e.Status == 429 || e.Status == 507 || slices.Contains([]string{"quota_exceeded", "dataset_limit", "limit_reached"}, e.Code):
+		return exitLimit
 	case e.Status == 401 || e.Status == 403:
 		return exitAuth
-	case e.Status == 429 || e.Status == 402 || e.Status == 507:
-		return exitLimit
 	case e.Status >= 400 && e.Status < 500:
 		return exitRequest
 	}

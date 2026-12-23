@@ -55,23 +55,17 @@ func (s *Service) authAPIToken(r *http.Request, token string) (*core.Principal, 
 	return p, nil
 }
 
-type creatorJSON struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
-}
-
 type tokenJSON struct {
-	Token    string      `json:"token,omitempty"`
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Prefix   string      `json:"prefix"`
-	Scopes   []string    `json:"scopes"`
-	Datasets []string    `json:"datasets"`
-	Created  time.Time   `json:"created_at"`
-	LastUsed *time.Time  `json:"last_used_at"`
-	Expires  *time.Time  `json:"expires_at"`
-	Creator  creatorJSON `json:"created_by"`
+	Token    string     `json:"token,omitempty"`
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Prefix   string     `json:"prefix"`
+	Scopes   []string   `json:"scopes"`
+	Datasets []string   `json:"datasets"`
+	Created  time.Time  `json:"created_at"`
+	LastUsed *time.Time `json:"last_used_at"`
+	Expires  *time.Time `json:"expires_at"`
+	Creator  string     `json:"created_by"`
 }
 
 // listTokens shows members their own tokens and managers all of them.
@@ -80,11 +74,11 @@ func (s *Service) listTokens(w http.ResponseWriter, r *http.Request, a *actor) e
 		var scopes, datasets string
 		var created int64
 		var used, expires sql.NullInt64
-		err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &scopes, &datasets, &created, &used, &expires, &t.Creator.ID, &t.Creator.Name, &t.Creator.Email)
+		err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &scopes, &datasets, &created, &used, &expires, &t.Creator)
 		t.Scopes, t.Datasets = strings.Fields(scopes), strings.Fields(datasets)
 		t.Created, t.LastUsed, t.Expires = fromMS(created), fromNullMS(used), fromNullMS(expires)
 		return err
-	}, `SELECT t.id, t.name, t.prefix, t.scopes, t.datasets, t.created_at, t.last_used_at, t.expires_at, u.id, u.name, u.email
+	}, `SELECT t.id, t.name, t.prefix, t.scopes, t.datasets, t.created_at, t.last_used_at, t.expires_at, u.email
 		FROM api_tokens t JOIN users u ON u.id=t.user_id WHERE t.org_id=? AND (? OR t.user_id=?) ORDER BY t.created_at DESC, t.id DESC`, a.OrgID, a.manages(), a.UserID)
 	if err != nil {
 		return err
@@ -123,7 +117,7 @@ func (s *Service) createToken(w http.ResponseWriter, r *http.Request, a *actor) 
 	}
 	now := s.cfg.Now()
 	t := tokenJSON{Token: newSecret(prefixAPIToken), ID: core.NewIDAt("tok", now), Name: name, Scopes: scopes, Datasets: append([]string{}, in.Datasets...),
-		Created: fromMS(now.UnixMilli()), Creator: creatorJSON{a.UserID, a.user.name, a.user.email}}
+		Created: fromMS(now.UnixMilli()), Creator: a.user.email}
 	t.Prefix = t.Token[:len(prefixAPIToken)+6]
 	var expires sql.NullInt64
 	if in.Days != nil {
@@ -148,7 +142,7 @@ func (s *Service) createToken(w http.ResponseWriter, r *http.Request, a *actor) 
 	}); err != nil {
 		return err
 	}
-	s.Audit(ctx, a.Principal, r, "token.created", t.ID, map[string]any{"name": name, "prefix": t.Prefix, "scopes": scopes, "datasets": t.Datasets})
+	s.Audit(ctx, a.Principal, r, "token.create", t.ID, map[string]any{"name": name, "prefix": t.Prefix, "scopes": scopes, "datasets": t.Datasets})
 	s.mailTo(ctx, mailLifetime, core.Mail{
 		To: a.user.email, Subject: "New Lens API token", Heading: "An API token was created",
 		Body: []string{
@@ -157,7 +151,7 @@ func (s *Service) createToken(w http.ResponseWriter, r *http.Request, a *actor) 
 			"Time: " + now.UTC().Format("2 January 2006, 15:04 UTC"),
 			"If this was not you, delete the token and change your password.",
 		},
-		Button: "Review tokens", URL: s.cfg.Origin + "/settings/tokens",
+		Button: "Review tokens", URL: s.cfg.Origin + "/app/settings/tokens",
 	})
 	httpx.JSON(w, 201, t)
 	return nil
@@ -190,7 +184,7 @@ func (s *Service) deleteToken(w http.ResponseWriter, r *http.Request, a *actor) 
 	if err != nil {
 		return err
 	}
-	s.Audit(ctx, a.Principal, r, "token.deleted", id, map[string]any{"name": name})
+	s.Audit(ctx, a.Principal, r, "token.delete", id, map[string]any{"name": name})
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

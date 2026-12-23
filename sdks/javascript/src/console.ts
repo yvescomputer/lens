@@ -1,7 +1,6 @@
 import type { Level } from './client.js'
 import { type Fields, isError } from './encode.js'
 import { lens as defaultLens, type Lens } from './lens.js'
-import { builtin } from './runtime.js'
 
 const METHODS = { trace: 'trace', debug: 'debug', log: 'info', info: 'info', warn: 'warn', error: 'error' } as const
 
@@ -28,6 +27,8 @@ export function captureConsole(options: CaptureOptions = {}): () => void {
       try {
         const { message, fields } = readArguments(args)
         lens.log(METHODS[method] as Level, message, fields)
+      } catch {
+        // A getter in a logged object threw. The console has printed what it could.
       } finally {
         busy = false
       }
@@ -40,39 +41,47 @@ export function captureConsole(options: CaptureOptions = {}): () => void {
   return () => undo.forEach((f) => f())
 }
 
-/** Strings make the message, plain objects become fields, the first Error goes under `error`. */
+/** Text and numbers make the message, a plain object becomes fields, the first Error goes under `error`, and
+ * everything else goes under `args`, where redaction can see its keys. */
 export function readArguments(args: unknown[]): { message: string; fields: Fields | undefined } {
-  let fields: Fields | undefined
+  let rest = args
   const words: string[] = []
-  if (typeof args[0] === 'string' && /%[sdifjoOc]/.test(args[0]) && args.length > 1) {
-    const format = builtin('node:util')?.format as ((...a: unknown[]) => string) | undefined
-    if (format) return { message: format(...args).replace(ANSI, ''), fields: findError(args) }
+  if (typeof args[0] === 'string' && args.length > 1 && /%[sdifjoOc%]/.test(args[0])) {
+    let next = 1
+    const objects: unknown[] = []
+    words.push(
+      args[0].replace(/%([sdifjoOc%])/g, (match, kind: string) => {
+        if (kind === '%') return '%'
+        if (next === args.length) return match
+        const arg = args[next++]
+        if (kind === 'c') return ''
+        if (typeof arg !== 'object' || arg === null) return String(arg)
+        objects.push(arg)
+        return isError(arg) ? arg.message : '[object]'
+      }),
+    )
+    rest = [...objects, ...args.slice(next)]
   }
-  for (const arg of args) {
-    if (isError(arg) && !fields?.error) {
-      fields = { ...fields, error: arg }
-      if (!words.length) words.push(arg.message)
-    } else if (isPlain(arg)) fields = { ...fields, ...arg }
-    else words.push(typeof arg === 'object' && arg !== null ? json(arg) : String(arg))
+  let fields: Fields = {}
+  const others: unknown[] = []
+  let error: Error | undefined
+  for (const arg of rest) {
+    if (isError(arg) && !error) error = arg
+    else if (isPlain(arg)) fields = { ...fields, ...arg }
+    else if (typeof arg === 'object' && arg !== null) others.push(arg)
+    else words.push(String(arg))
   }
-  return { message: words.join(' ').replace(ANSI, ''), fields }
-}
-
-function findError(args: unknown[]): Fields | undefined {
-  const error = args.find(isError)
-  return error && { error }
+  if (error) {
+    fields.error = error
+    // Next.js prints a symbol and the error.
+    if (!/[\p{L}\p{N}]/u.test(words.join(''))) words.push(error.message)
+  }
+  if (others.length) fields.args = others
+  return { message: words.join(' ').replace(ANSI, ''), fields: Object.keys(fields).length ? fields : undefined }
 }
 
 function isPlain(v: unknown): v is Fields {
   if (typeof v !== 'object' || v === null) return false
   const proto = Object.getPrototypeOf(v)
   return proto === Object.prototype || proto === null
-}
-
-function json(v: object): string {
-  try {
-    return JSON.stringify(v) ?? String(v)
-  } catch {
-    return Object.prototype.toString.call(v)
-  }
 }

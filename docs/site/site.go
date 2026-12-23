@@ -112,7 +112,7 @@ const summary = `> Lens is an open source log platform for people and their agen
 func LLMsTxt(origin string) string {
 	var b strings.Builder
 	b.WriteString("# Lens\n\n" + summary + "\n\n")
-	fmt.Fprintf(&b, "- MCP server: %s/mcp (streamable HTTP, OAuth or API token). Start with the `overview` tool.\n", origin)
+	fmt.Fprintf(&b, "- MCP server: %s/mcp (streamable HTTP, OAuth or API token). Setup: %s/docs/agents.md. Start with the `overview` tool.\n", origin, origin)
 	fmt.Fprintf(&b, "- Send logs: POST JSON to %s/v1/ingest/<dataset> with `Authorization: Bearer <token>`.\n", origin)
 	fmt.Fprintf(&b, "- Query: POST {\"query\": \"['web'] | where level == \\\"error\\\"\", \"start\": \"now-1h\"} to %s/v1/query.\n", origin)
 	fmt.Fprintf(&b, "- Agent skill: %s/skill.md\n- All docs in one file: %s/llms-full.txt\n- OpenAPI: %s/openapi.json\n", origin, origin, origin)

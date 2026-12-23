@@ -121,6 +121,6 @@ describe('lexer', () => {
   })
   it('classes words', () => {
     const cls = Object.fromEntries(highlight(Q).map((s) => [s.text, s.cls]))
-    expect(cls).toMatchObject({ where: 'stage', summarize: 'stage', by: 'word', count: 'fn', level: 'field', '"error"': 'string' })
+    expect(cls).toMatchObject({ where: 'stage', summarize: 'stage', by: 'word', count: 'fn', level: 'path', '"error"': 'string' })
   })
 })

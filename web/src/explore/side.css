@@ -1,0 +1,104 @@
+.side-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.side-head .dim {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.side > .notice {
+  margin: 14px;
+}
+.trace,
+.around {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px/18px var(--mono);
+}
+.trace-row,
+.around-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 6px 14px 7px 11px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.around-row {
+  display: block;
+  overflow: hidden;
+  padding-block: 3px;
+  border-bottom: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.around-row time {
+  color: var(--ink-3);
+}
+.around-row b,
+.trace-row b {
+  font-weight: 600;
+}
+.around-row b {
+  margin-inline: 6px;
+}
+.trace-row:hover,
+.around-row:hover {
+  background: var(--sunk);
+}
+.trace-row:is(.lv-error, .lv-fatal),
+.around-row:is(.lv-error, .lv-fatal) {
+  border-left-color: var(--error);
+}
+.trace-row.lv-warn,
+.around-row.lv-warn {
+  border-left-color: var(--warn-mark);
+}
+.around-row.this {
+  background: var(--ink);
+  color: var(--paper);
+}
+.around-row.this time {
+  color: inherit;
+}
+.trace-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trace-track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 8px;
+  background: var(--sunk);
+}
+.trace-track i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: var(--ink-2);
+}
+.trace-row:is(.lv-error, .lv-fatal) .trace-track i {
+  background: var(--error);
+}
+.trace-track .point {
+  width: 2px;
+}
+.around > li:is(:first-child, :last-child) {
+  padding: 6px 8px;
+}

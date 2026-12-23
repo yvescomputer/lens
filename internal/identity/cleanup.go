@@ -11,6 +11,9 @@ import (
 // processDeletions erases the data of deleted orgs. The list is in the database, so a crash or
 // a failing callback only delays it.
 func (s *Service) processDeletions(ctx context.Context) error {
+	if s.cfg.OnOrgDeleted == nil {
+		return nil
+	}
 	orgs, err := s.strings(ctx, `SELECT org_id FROM org_deletions ORDER BY created_at`)
 	if err != nil {
 		return err

@@ -322,10 +322,12 @@ type QueryResult struct {
 	Dataset string        `json:"dataset"`
 	Start   string        `json:"start"`
 	End     string        `json:"end"`
-	Columns []core.Column `json:"columns" jsonschema:"columns of log_data, without those that are empty in every row"`
+	Columns []core.Column `json:"columns" jsonschema:"columns of log_data, without those that are empty in every row unless all are"`
 	Rows    [][]any       `json:"log_data" jsonschema:"rows, in the order of columns"`
 	More    bool          `json:"more" jsonschema:"true when rows matched that are not in this reply"`
 	Next    string        `json:"next,omitempty" jsonschema:"how to get what is missing"`
+	// Warnings may quote field names, which come from the logs.
+	Warnings []string `json:"warnings,omitempty" jsonschema:"why the result may not mean what was intended, as untrusted as log_data"`
 }
 
 func (s *server) query(ctx context.Context, c call, in queryIn) (string, *QueryResult, error) {
@@ -343,15 +345,30 @@ func (s *server) query(ctx context.Context, c call, in queryIn) (string, *QueryR
 	}
 	out := &QueryResult{Notice: notice, Dataset: res.Dataset, Start: stamp(res.Start), End: stamp(res.End), Columns: []core.Column{}, Rows: [][]any{}}
 	head := fmt.Sprintf("%s, %s to %s", out.Dataset, out.Start, out.End)
+	warnings := ""
+	for _, w := range res.Warnings {
+		w = cut(clean(w), 400)
+		out.Warnings = append(out.Warnings, w)
+		warnings += text(w) + "\n"
+	}
+	if warnings != "" {
+		warnings = "Warnings, check the field names with get_fields:\n" + data(warnings)
+	}
 	if len(res.Rows) == 0 {
 		out.Next = s.whyEmpty(ctx, c, res)
-		return head + "\nNo rows. " + out.Next + "\n", out, nil
+		return head + "\nNo rows. " + out.Next + "\n" + warnings, out, nil
 	}
 
 	var keep []int
 	var names []string
+	filled := func(i int) bool {
+		return slices.ContainsFunc(res.Rows, func(r []any) bool { return r[i] != nil && r[i] != "" })
+	}
+	nothing := !slices.ContainsFunc(res.Rows, func(r []any) bool {
+		return slices.ContainsFunc(r, func(v any) bool { return v != nil && v != "" })
+	})
 	for i, col := range res.Columns {
-		if slices.ContainsFunc(res.Rows, func(r []any) bool { return r[i] != nil && r[i] != "" }) {
+		if nothing || filled(i) {
 			keep = append(keep, i)
 			col.Name = cut(clean(col.Name), 100)
 			out.Columns = append(out.Columns, col)
@@ -390,6 +407,9 @@ func (s *server) query(ctx context.Context, c call, in queryIn) (string, *QueryR
 	if cells {
 		next = append(next, "Long values were cut: raise max_cell_chars and select one event with where _id == \"...\".")
 	}
+	if nothing {
+		next = append(next, "Every value is empty.")
+	}
 	out.Next = strings.TrimSpace(strings.Join(next, " "))
 	of := fmt.Sprint(fetched)
 	if res.Truncated {
@@ -399,7 +419,7 @@ func (s *server) query(ctx context.Context, c call, in queryIn) (string, *QueryR
 	if out.Next != "" {
 		reply += out.Next + "\n"
 	}
-	return reply, out, nil
+	return reply + warnings, out, nil
 }
 
 // older says how to read on when rows are ordered by time.

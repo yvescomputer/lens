@@ -1,0 +1,104 @@
+.state {
+  font: 500 13px/1.4 var(--mono);
+}
+.state::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.state.firing {
+  color: var(--error);
+  font-weight: 700;
+}
+.state.firing::before {
+  background: currentColor;
+}
+.state.error {
+  color: var(--warn);
+}
+.state.error::before {
+  border-radius: 0;
+}
+.state.ok::before {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.state.off,
+.state.pending {
+  color: var(--ink-3);
+}
+.facts .state {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.facts .state::before {
+  width: 11px;
+  height: 11px;
+}
+.rows.monitor-rows a {
+  grid-template-columns: 150px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+}
+.facts .tells {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.after-code {
+  margin-top: 10px;
+}
+.monitor-form {
+  display: grid;
+  gap: 22px;
+  max-width: 820px;
+}
+.monitor-form > .field:first-child {
+  max-width: 460px;
+}
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sentence .select {
+  width: auto;
+}
+.threshold-input {
+  width: 110px;
+}
+.preview-box {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ink);
+}
+.tell {
+  display: grid;
+  gap: 10px;
+  max-width: 460px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tell legend {
+  margin-bottom: 8px;
+}
+.tell .field {
+  margin-top: 6px;
+}
+@media (max-width: 760px) {
+  .rows.monitor-rows a {
+    grid-template-columns: 1fr auto;
+  }
+  .monitor-rows .state {
+    grid-column: 1 / -1;
+  }
+}

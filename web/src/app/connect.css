@@ -1,0 +1,133 @@
+.tabs.big {
+  gap: 4px 28px;
+}
+.tabs.big button {
+  font-size: 15px;
+}
+.tabs.big small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.connect .page-head {
+  justify-content: flex-start;
+  gap: 8px 44px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--line);
+}
+.connect-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 0 56px;
+}
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 26px 0 30px 44px;
+  position: relative;
+  counter-increment: step;
+}
+.steps > li + li {
+  border-top: 1px solid var(--line);
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 23px;
+  left: 0;
+  font: 400 20px/1.3 var(--mono);
+  color: var(--ink-3);
+}
+.steps .tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.token-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: start;
+}
+.token-form .field {
+  flex: 0 1 220px;
+}
+.token-form .btn {
+  min-height: 36px;
+  margin-top: 22px;
+}
+.fresh-token {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.fresh-token code {
+  overflow-wrap: anywhere;
+  padding: 5px 8px;
+  background: var(--sunk);
+  font-size: 13px;
+}
+.fresh-token p {
+  flex-basis: 100%;
+}
+.snippet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.listen {
+  position: sticky;
+  top: calc(var(--bar) + 24px);
+  align-self: start;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 26px;
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+.listen p {
+  color: var(--ink-2);
+}
+.arrived {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px/1.6 var(--mono);
+}
+.arrived li {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .connect-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .listen {
+    position: static;
+    margin: 0;
+    padding: 24px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 760px) {
+  .steps > li {
+    padding-left: 0;
+  }
+  .steps > li::before {
+    position: static;
+    display: none;
+  }
+  .steps > li > h2::before {
+    content: counter(step) '. ';
+    color: var(--ink-3);
+  }
+}

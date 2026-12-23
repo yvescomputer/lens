@@ -275,6 +275,9 @@ func (a *API) tail(w http.ResponseWriter, r *http.Request, p *core.Principal) er
 	defer cancel()
 	defer context.AfterFunc(a.tailsDone, cancel)()
 	events, err := a.Tail(ctx, p, r.URL.Query().Get("dataset"), r.URL.Query().Get("filter"))
+	if a.tailsDone.Err() != nil {
+		return core.Errorf(503, "shutting_down", "The server is restarting.", "Connect again in a few seconds.")
+	}
 	if err != nil {
 		return err
 	}
@@ -448,15 +451,28 @@ func (a *API) ingestTarget(ctx context.Context, p *core.Principal, r *http.Reque
 	return row.ref, nil
 }
 
-func (a *API) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	if err := a.healthy(ctx); err != nil {
-		a.log.Error("health check failed", "error", err)
+func (a *API) health(w http.ResponseWriter, _ *http.Request) {
+	if !a.checkHealth() {
 		httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 		return
 	}
 	httpx.JSON(w, 200, map[string]string{"status": "ok"})
+}
+
+// checkHealth remembers its answer for a moment, because the check writes to disk and anyone may ask.
+func (a *API) checkHealth() bool {
+	a.healthMu.Lock()
+	defer a.healthMu.Unlock()
+	if now := a.now(); a.healthAt.IsZero() || now.Sub(a.healthAt) >= healthFresh {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err := a.healthy(ctx)
+		if err != nil {
+			a.log.Error("health check failed", "error", err)
+		}
+		a.healthAt, a.healthOK = now, err == nil
+	}
+	return a.healthOK
 }
 
 // healthy writes to the metadata database and, when the engine offers it, to the write-ahead log.

@@ -1,0 +1,122 @@
+.qbar {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.qbar-text {
+  display: grid;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--raised);
+}
+.qbar-text:hover {
+  border-color: var(--ink);
+}
+.qbar-text:focus-within {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
+}
+/* The coloured copy lies exactly under the transparent text, so both need identical metrics. */
+.qbar-text > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  font: 400 14px/21px var(--mono);
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.qbar-text textarea {
+  overflow: hidden;
+  resize: none;
+  background: none;
+  color: transparent;
+  caret-color: var(--ink);
+  outline: none;
+}
+.qbar-text textarea::placeholder {
+  color: var(--ink-3);
+}
+.qbar-text textarea::selection {
+  background: light-dark(rgb(0 0 0 / 0.18), rgb(255 255 255 / 0.28));
+  color: transparent;
+}
+.qbar .wrong {
+  text-decoration: underline wavy var(--error);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+.qbar-popup {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  width: min(460px, calc(100vw - 16px));
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+}
+.qbar-popup ul {
+  max-height: 264px;
+  margin: 0;
+  padding: 5px;
+  overflow: auto;
+  list-style: none;
+}
+.qbar-popup li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  font: 400 13px/20px var(--mono);
+  cursor: pointer;
+}
+.qbar-popup li > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qbar-popup li span {
+  flex: none;
+  max-width: 60%;
+}
+.qbar-popup small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.qbar-popup li:hover {
+  background: var(--sunk);
+}
+.qbar-popup li[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.qbar-popup li[aria-selected='true'] small {
+  color: inherit;
+}
+.qbar-keys {
+  padding: 5px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.qbar-keys kbd:not(:first-child) {
+  margin-left: 10px;
+}
+@media (pointer: coarse) {
+  .qbar-text > * {
+    padding-block: 9px;
+    font-size: 16px;
+  }
+  .qbar-popup li {
+    padding-block: 9px;
+  }
+  .qbar-keys {
+    display: none;
+  }
+}

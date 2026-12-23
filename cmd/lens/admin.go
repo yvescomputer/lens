@@ -13,6 +13,7 @@ import (
 
 type monitorFlags struct {
 	name, query, window, interval, when, email, webhook string
+	repeat                                              bool
 }
 
 func (f *monitorFlags) flags(fs *flag.FlagSet) {
@@ -23,6 +24,7 @@ func (f *monitorFlags) flags(fs *flag.FlagSet) {
 	fs.StringVar(&f.interval, "interval", "1m", "`time` between checks, for create")
 	fs.StringVar(&f.email, "email", "", "comma separated member `addresses` to notify, for create")
 	fs.StringVar(&f.webhook, "webhook", "", "https `address` to notify, for create")
+	fs.BoolVar(&f.repeat, "repeat", false, "notify again every 24 h while it keeps firing, for create")
 }
 
 type monitor struct {
@@ -45,6 +47,7 @@ type monitor struct {
 type notify struct {
 	Emails  []string `json:"emails"`
 	Webhook string   `json:"webhook,omitempty"`
+	Repeat  bool     `json:"repeat"`
 }
 
 var condition = regexp.MustCompile(`^\s*(>=|<=|==|>|<)\s*(-?[0-9.]+)\s*$`)
@@ -103,7 +106,7 @@ func runMonitors(a *app, ctx context.Context, args []string) error {
 		if err != nil {
 			return usagef("%q is not a number", c[2])
 		}
-		n := notify{Emails: []string{}, Webhook: f.webhook}
+		n := notify{Emails: []string{}, Webhook: f.webhook, Repeat: f.repeat}
 		if f.email != "" {
 			for _, e := range strings.Split(f.email, ",") {
 				n.Emails = append(n.Emails, strings.TrimSpace(e))

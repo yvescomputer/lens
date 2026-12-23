@@ -110,7 +110,7 @@ export function rangeLabel(r: Range): string {
 }
 
 export function span(ms: number): string {
-  if (ms < 1) return `${ms.toFixed(2)} ms`
+  if (ms > 0 && ms < 1) return `${ms.toFixed(2)} ms`
   if (ms < 1000) return `${Math.round(ms)} ms`
   if (ms < 6e4) return `${+(ms / 1e3).toFixed(1)} s`
   if (ms < 36e5) return `${+(ms / 6e4).toFixed(1)} min`

@@ -1,0 +1,204 @@
+.settings {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 48px;
+}
+.settings > nav {
+  position: sticky;
+  top: calc(var(--bar) + 28px);
+  align-self: start;
+  display: grid;
+}
+.settings > nav a {
+  padding: 5px 0 5px 12px;
+  border-left: 2px solid var(--line);
+  font: 500 13px/1.5 var(--mono);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.settings > nav a:hover {
+  color: var(--ink);
+}
+.settings > nav a[aria-current] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.settings h1 {
+  margin-bottom: 18px;
+}
+.settings h2.first {
+  margin-bottom: 8px;
+}
+.lead {
+  max-width: 66ch;
+  margin-bottom: 18px;
+  color: var(--ink-2);
+}
+.under {
+  display: block;
+  color: var(--ink-3);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.after-table {
+  margin-top: 16px;
+}
+.choices {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+}
+.choices legend {
+  margin-bottom: 7px;
+}
+.fresh {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.fresh code {
+  flex: 1 1 280px;
+  padding: 9px 12px;
+  background: var(--sunk);
+  overflow-wrap: anywhere;
+}
+.invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) 130px auto;
+  gap: 10px;
+  align-items: end;
+  justify-content: start;
+  margin-bottom: 18px;
+}
+.invite-form .btn {
+  min-height: 36px;
+}
+.sessions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ink);
+}
+.sessions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.quota {
+  max-width: 560px;
+  margin-top: 26px;
+}
+.meter {
+  height: 12px;
+  margin-bottom: 8px;
+  background: var(--sunk);
+  border: 1px solid var(--edge);
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.meter i.full {
+  background: var(--error);
+}
+.two-factor {
+  grid-template-columns: 188px 1fr;
+}
+.two-factor > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.two-factor > div:nth-child(2) {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.qr {
+  width: 188px;
+  height: 188px;
+}
+/* Scanners expect dark on light, also in the dark theme. */
+.qr-paper {
+  fill: #fff;
+}
+.qr-ink {
+  fill: #000;
+}
+.secret code {
+  overflow-wrap: anywhere;
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 20px;
+  margin: 0;
+  padding: 14px 16px;
+  list-style: none;
+  background: var(--sunk);
+  font: 500 15px/1.5 var(--mono);
+}
+@media (max-width: 760px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .settings > nav {
+    position: static;
+    display: flex;
+    gap: 16px;
+    margin: 0 -14px;
+    padding: 0 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings > nav a {
+    flex: none;
+    padding: 9px 0;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+  }
+  .settings > nav a[aria-current] {
+    border-color: var(--ink);
+  }
+  .invite-form {
+    grid-template-columns: 1fr auto;
+  }
+  .invite-form .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .two-factor {
+    grid-template-columns: 1fr;
+  }
+  .members :is(th, td):nth-child(3) {
+    display: none;
+  }
+  .audit :is(tbody, tr, td) {
+    display: block;
+  }
+  .audit thead {
+    display: none;
+  }
+  .audit tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .audit td {
+    padding: 0;
+    border: 0;
+  }
+}
+.members .select {
+  min-width: 108px;
+}

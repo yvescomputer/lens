@@ -16,6 +16,7 @@ func Markdown(res *core.QueryResult) string {
 	var b strings.Builder
 	if len(res.Rows) == 0 {
 		fmt.Fprintf(&b, "No rows in %s between %s and %s.\n", res.Dataset, res.Start.Format(time.RFC3339), res.End.Format(time.RFC3339))
+		warnings(&b, res)
 		return b.String()
 	}
 	for _, c := range res.Columns {
@@ -33,7 +34,14 @@ func Markdown(res *core.QueryResult) string {
 		b.WriteString(" More rows exist: add a filter, summarize, or raise limit.")
 	}
 	b.WriteByte('\n')
+	warnings(&b, res)
 	return b.String()
+}
+
+func warnings(b *strings.Builder, res *core.QueryResult) {
+	for _, w := range res.Warnings {
+		fmt.Fprintf(b, "Warning: %s\n", Cell(w))
+	}
 }
 
 // Cell renders one value so that it cannot break out of a table cell.

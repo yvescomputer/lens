@@ -2,7 +2,7 @@ const plain = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 export const count = (n: number) => (Math.abs(n) >= 1e5 ? compact.format(n) : plain.format(n))
-export const full = (n: number) => plain.format(n)
+export const full = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 6 })
 
 export const number = (n: number) => {
   if (!Number.isFinite(n)) return String(n)

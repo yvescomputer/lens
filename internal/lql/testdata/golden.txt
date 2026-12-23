@@ -1,0 +1,208 @@
+> web
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (source) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+
+> web | where level == "error" | take 20
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (SELECT * FROM (source) WHERE (level = $1::VARCHAR)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 20) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "error"
+
+> ['web'] | where http.status >= 500 and http.path startswith "/api" | summarize count() by http.path | top 10 by count_
+SELECT c1 AS o0, c2 AS o1 FROM (SELECT * FROM (SELECT f1 AS c1, count(*) AS c2 FROM (SELECT * FROM (source) WHERE ((f0 >= $1::BIGINT) AND (starts_with(lower(f1), lower($2::VARCHAR))))) GROUP BY 1) ORDER BY c2 DESC NULLS LAST LIMIT 10) ORDER BY c2 DESC NULLS LAST LIMIT 101
+$1 = 500
+$2 = "/api"
+f0 = http.status as int
+f1 = http.path as text
+
+> web | summarize errors = countif(level == "error"), total = count() by bin(_time, 5m)
+SELECT c2 AS o0, c3 AS o1, c4 AS o2 FROM (SELECT c1 AS c2, count(*) FILTER (WHERE (level = $1::VARCHAR)) AS c3, count(*) AS c4 FROM (SELECT *, make_timestamp(CAST(floor(epoch_us(_time) / $2::BIGINT) AS BIGINT) * $2::BIGINT) AS c1 FROM (source)) GROUP BY 1) ORDER BY c2 ASC NULLS LAST LIMIT 101
+$1 = "error"
+$2 = 300000000
+
+> web | summarize percentiles(duration_ms, 50, 95, 99), avg(duration_ms), stdev(duration_ms) by service
+SELECT c1 AS o0, c2 AS o1, c3 AS o2, c4 AS o3, c5 AS o4, c6 AS o5 FROM (SELECT service AS c1, quantile_cont(CAST(f0 AS DOUBLE), 0.5) AS c2, quantile_cont(CAST(f0 AS DOUBLE), 0.95) AS c3, quantile_cont(CAST(f0 AS DOUBLE), 0.99) AS c4, avg(CAST(f0 AS DOUBLE)) AS c5, stddev_samp(CAST(f0 AS DOUBLE)) AS c6 FROM (source) GROUP BY 1) ORDER BY c2 DESC NULLS LAST, c1 ASC NULLS LAST LIMIT 101
+f0 = duration_ms as number
+
+> web | search "timeout" | summarize count(), last = arg_max(_time, message) by service
+SELECT c1 AS o0, c2 AS o1, c3 AS o2, c4 AS o3 FROM (SELECT service AS c1, count(*) AS c2, max(_time) AS c3, (arg_max(struct_pack(v0 := message), _time)).v0 AS c4 FROM (SELECT * FROM (source) WHERE f0) GROUP BY 1) ORDER BY c2 DESC NULLS LAST, c1 ASC NULLS LAST LIMIT 101
+f0 = timeout as search
+
+> web | search "x" | search "42"
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (SELECT * FROM (source) WHERE f0) WHERE f1) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+f0 = x as search
+f1 = 42 as search
+
+> web | extend slow = duration_ms > 1000 | summarize pct = 100.0 * countif(slow) / count() by http.path | sort by pct desc
+SELECT c2 AS o0, c3 AS o1 FROM (SELECT f1 AS c2, lens_finite((lens_finite(($1::DOUBLE * count(*) FILTER (WHERE c1))) / nullif(CAST(count(*) AS DOUBLE), 0))) AS c3 FROM (SELECT *, (CAST(f0 AS DOUBLE) > $2::DOUBLE) AS c1 FROM (source)) GROUP BY 1) ORDER BY c3 DESC NULLS LAST LIMIT 101
+$1 = 100
+$2 = 1000
+f0 = duration_ms as number
+f1 = http.path as text
+
+> web | where isnotnull(user_id) | summarize users = dcount(user_id) by startofday(_time)
+SELECT c2 AS o0, c3 AS o1 FROM (SELECT c1 AS c2, count(DISTINCT hash(f0)) FILTER (WHERE f0 IS NOT NULL) AS c3 FROM (SELECT *, date_trunc('day', _time) AS c1 FROM (SELECT * FROM (source) WHERE (NOT (f0 IS NULL)))) GROUP BY 1) ORDER BY c2 ASC NULLS LAST LIMIT 101
+f0 = user_id as text
+
+> web | parse message with "GET " path:string " " status:int " in " ms:long "ms" * | where status >= 500
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c3 AS o7, c4 AS o8, c5 AS o9, _loc AS o10 FROM (SELECT * FROM (SELECT *, CASE WHEN c2 THEN regexp_extract(c1, $1::VARCHAR, 1) END AS c3, TRY_CAST(trunc(lens_num(CASE WHEN c2 THEN regexp_extract(c1, $1::VARCHAR, 2) END)) AS BIGINT) AS c4, TRY_CAST(trunc(lens_num(CASE WHEN c2 THEN regexp_extract(c1, $1::VARCHAR, 3) END)) AS BIGINT) AS c5 FROM (SELECT *, regexp_matches(c1, $1::VARCHAR) AS c2 FROM (SELECT *, message AS c1 FROM (source)))) WHERE (c4 >= $2::BIGINT)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "(?s)^GET (.*?) ([-+]?\\d+) in ([-+]?\\d+)ms"
+$2 = 500
+
+> web | where message matches regex "conn(ection)? reset" | project _time, service, message, http.path
+SELECT _time AS o0, service AS o1, message AS o2, f0 AS o3 FROM (SELECT * FROM (source) WHERE (regexp_matches(message, $1::VARCHAR))) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "conn(ection)? reset"
+f0 = http.path as text
+
+> web | where trace_id == "t1" | sort by _time asc, _id
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE (trace_id = $1::VARCHAR)) ORDER BY _time ASC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "t1"
+
+> web | where level >= "warn" and service in ("web", "api") and http.status !in (200, 204)
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE ((lens_level(level) >= lens_level($1::VARCHAR)) AND ((service IN ($2::VARCHAR, $3::VARCHAR))) AND (NOT coalesce((f0 IN ($4::DOUBLE, $5::DOUBLE)), false)))) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "warn"
+$2 = "web"
+$3 = "api"
+$4 = 200
+$5 = 204
+f0 = http.status as int
+
+> web | where user_id in~ ("ANN", "bob") or user_id =~ "eve" or user_id !~ "x"
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE (((lower(f0) IN (lower($1::VARCHAR), lower($2::VARCHAR)))) OR (lower(f0) = lower($3::VARCHAR)) OR (NOT coalesce(lower(f0) = lower($4::VARCHAR), false)))) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "ANN"
+$2 = "bob"
+$3 = "eve"
+$4 = "x"
+f0 = user_id as text
+
+> web | where message contains "a" and message !contains "b" and message has "c" and message has_any ("d", "e f") and message contains_cs "G"
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE ((contains(lower(message), lower($1::VARCHAR))) AND (NOT coalesce(contains(lower(message), lower($2::VARCHAR)), false)) AND ((contains(lower(message), lower($3::VARCHAR)) AND regexp_matches(message, $4::VARCHAR))) AND (((contains(lower(message), lower($5::VARCHAR)) AND regexp_matches(message, $6::VARCHAR)) OR (contains(lower(message), lower($7::VARCHAR)) AND regexp_matches(message, $8::VARCHAR)))) AND (contains(message, $9::VARCHAR)))) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "a"
+$2 = "b"
+$3 = "c"
+$4 = "(?i)(?:^|[^\\pL\\pN])c(?:$|[^\\pL\\pN])"
+$5 = "d"
+$6 = "(?i)(?:^|[^\\pL\\pN])d(?:$|[^\\pL\\pN])"
+$7 = "e f"
+$8 = "(?i)(?:^|[^\\pL\\pN])e f(?:$|[^\\pL\\pN])"
+$9 = "G"
+
+> web | where _time > ago(30m) and _time <= datetime(2026-01-02T03:50:00Z) | count
+SELECT c1 AS o0 FROM (SELECT count(*) AS c1 FROM (SELECT * FROM (source) WHERE ((_time > make_timestamp($1::BIGINT)) AND (_time <= make_timestamp($2::BIGINT))))) ORDER BY c1 DESC NULLS LAST LIMIT 101
+$1 = 1767324600000000
+$2 = 1767325800000000
+range 2026-01-02T03:30:00Z to 2026-01-02T03:50:00.000001Z
+
+> web | where duration_ms between (10 .. 20.5) and not(ok) and mixed == 5
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE (((CAST(f0 AS DOUBLE) >= $1::DOUBLE) AND (CAST(f0 AS DOUBLE) <= $2::DOUBLE)) AND (NOT coalesce(f1, false)) AND (f2 = $3::DOUBLE))) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = 10
+$2 = 20.5
+$3 = 5
+f0 = duration_ms as number
+f1 = ok as bool
+f2 = mixed as number
+
+> web | project-away message, http.status | project-rename svc = service
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, trace_id AS o4, span_id AS o5, _loc AS o6 FROM (source) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+
+> web | project-keep _time, message | extend l = strlen(message)
+SELECT _time AS o0, message AS o1, c1 AS o2 FROM (SELECT *, length(message) AS c1 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+
+> web | distinct service, http.status
+SELECT c1 AS o0, c2 AS o1 FROM (SELECT service AS c1, f0 AS c2 FROM (source) GROUP BY 1, 2) ORDER BY c1 ASC NULLS LAST, c2 ASC NULLS LAST LIMIT 101
+f0 = http.status as int
+
+> web | summarize arg_max(_time, *) by service
+SELECT c1 AS o0, c2 AS o1, c3 AS o2, c4 AS o3, c5 AS o4, c6 AS o5, c7 AS o6, c8 AS o7, c9 AS o8 FROM (SELECT service AS c1, max(_time) AS c2, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v0 AS c3, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v1 AS c4, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v2 AS c5, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v3 AS c6, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v4 AS c7, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v5 AS c8, (arg_max(struct_pack(v0 := _id, v1 := level, v2 := service, v3 := message, v4 := trace_id, v5 := span_id, v6 := attrs), _time)).v6 AS c9 FROM (source) GROUP BY 1) ORDER BY c1 ASC NULLS LAST LIMIT 101
+
+> web | summarize arg_min(duration_ms, message, http.path), take_any(user_id), make_set(user_id), make_list(a, 5), topk(b, 3) by service
+SELECT c1 AS o0, c2 AS o1, c3 AS o2, c4 AS o3, c5 AS o4, c6 AS o5, c7 AS o6, c8 AS o7 FROM (SELECT service AS c1, min(f0) AS c2, (arg_min(struct_pack(v0 := message, v1 := f1), f0)).v0 AS c3, (arg_min(struct_pack(v0 := message, v1 := f1), f0)).v1 AS c4, any_value(f2) AS c5, '[' || coalesce(array_to_string(list_slice(list_sort(list(DISTINCT CAST(to_json(f2) AS VARCHAR)) FILTER (WHERE CAST(to_json(f2) AS VARCHAR) IS NOT NULL)), 1, 1000), ','), '') || ']' AS c6, '[' || coalesce(array_to_string(list_slice(list(f3 ORDER BY _time) FILTER (WHERE f3 IS NOT NULL), 1, 5), ','), '') || ']' AS c7, '[' || coalesce(array_to_string(list_transform(list_slice(list_reverse_sort(list_transform(map_entries(histogram(CAST(to_json(f4) AS VARCHAR)) FILTER (WHERE CAST(to_json(f4) AS VARCHAR) IS NOT NULL)), lambda e: struct_pack(n := e.value, v := e.key))), 1, 3), lambda e: '{"value":' || e.v || ',"count":' || e.n || '}'), ','), '') || ']' AS c8 FROM (source) GROUP BY 1) ORDER BY c2 DESC NULLS LAST, c1 ASC NULLS LAST LIMIT 101
+f0 = duration_ms as number
+f1 = http.path as text
+f2 = user_id as text
+f3 = a as text
+f4 = b as text
+
+> web | summarize rate(), sum(a), min(_time), max(b), dcountif(user_id, ok), sumif(a, ok), avgif(a, ok) by bin_auto(_time)
+SELECT c2 AS o0, c3 AS o1, c4 AS o2, c5 AS o3, c6 AS o4, c7 AS o5, c8 AS o6, c9 AS o7 FROM (SELECT c1 AS c2, (count(*) / 60::DOUBLE) AS c3, TRY_CAST(sum(f0) AS BIGINT) AS c4, min(_time) AS c5, max(f1) AS c6, count(DISTINCT hash(f2)) FILTER (WHERE f2 IS NOT NULL AND f3) AS c7, TRY_CAST(sum(f0) FILTER (WHERE f3) AS BIGINT) AS c8, avg(CAST(f0 AS DOUBLE)) FILTER (WHERE f3) AS c9 FROM (SELECT *, make_timestamp(CAST(floor(epoch_us(_time) / $1::BIGINT) AS BIGINT) * $1::BIGINT) AS c1 FROM (source)) GROUP BY 1) ORDER BY c2 ASC NULLS LAST LIMIT 101
+$1 = 60000000
+f0 = a as int
+f1 = b as text
+f2 = user_id as text
+f3 = ok as bool
+
+> web | extend c = case(a > 1, "x", a < 0, "y", "z"), i = iff(ok, 1, 2.5), co = coalesce(user_id, b, "none")
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, _loc AS o10 FROM (SELECT *, CASE WHEN (f0 > $1::BIGINT) THEN $2::VARCHAR WHEN (f0 < $3::BIGINT) THEN $4::VARCHAR ELSE $5::VARCHAR END AS c1, CASE WHEN f1 THEN CAST($6::BIGINT AS DOUBLE) ELSE CAST($7::DOUBLE AS DOUBLE) END AS c2, coalesce(f2, f3, $8::VARCHAR) AS c3 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = 1
+$2 = "x"
+$3 = 0
+$4 = "y"
+$5 = "z"
+$6 = 1
+$7 = 2.5
+$8 = "none"
+f0 = a as int
+f1 = ok as bool
+f2 = user_id as text
+f3 = b as text
+
+> web | extend t = format_datetime(_time, "yyyy-MM-dd HH:mm:ss.fff"), h = hour(_time), d = dayofweek(_time), w = startofweek(_time), m = startofmonth(_time), age = now() - _time
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, c4 AS o10, c5 AS o11, c6 AS o12, _loc AS o13 FROM (SELECT *, strftime(_time, $1::VARCHAR) AS c1, hour(_time) AS c2, dayofweek(_time) AS c3, CAST(date_trunc('day', _time) - to_days(CAST(dayofweek(_time) AS INTEGER)) AS TIMESTAMP) AS c4, CAST(date_trunc('month', _time) AS TIMESTAMP) AS c5, (epoch_us(make_timestamp($2::BIGINT)) - epoch_us(_time)) AS c6 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "%Y-%m-%d %H:%M:%S.%g"
+$2 = 1767326400000000
+
+> web | extend e = extract("in (\\d+)ms", 1, message), r = replace_regex(message, "\\d+", "N"), s = split(message, " ")[1], u = url_host(b), k = trim("G", message)
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, c4 AS o10, c5 AS o11, _loc AS o12 FROM (SELECT *, nullif(regexp_extract(message, $1::VARCHAR, 1), '') AS c1, regexp_replace(message, $2::VARCHAR, $3::VARCHAR, 'g') AS c2, CAST(json_extract(CAST(to_json(string_split(message, $4::VARCHAR)) AS VARCHAR), $5::VARCHAR) AS VARCHAR) AS c3, nullif(lower(regexp_extract(f0, '^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)', 1)), '') AS c4, regexp_replace(message, $6::VARCHAR, '', 'g') AS c5 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "in (\\d+)ms"
+$2 = "\\d+"
+$3 = "N"
+$4 = " "
+$5 = "/1"
+$6 = "^(?:G)+|(?:G)+$"
+f0 = b as text
+
+> web | extend x = a + 1, y = a / 2, z = a % 3, q = -a * 2.5, r = round(duration_ms, 1), l = log10(duration_ms), p = pow(a, 2)
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, c4 AS o10, c5 AS o11, c6 AS o12, c7 AS o13, _loc AS o14 FROM (SELECT *, (f0 + $1::BIGINT) AS c1, lens_finite((f0 / nullif(CAST($2::BIGINT AS DOUBLE), 0))) AS c2, (f0 % nullif($3::BIGINT, 0)) AS c3, lens_finite(((-f0) * $4::DOUBLE)) AS c4, round(CAST(f1 AS DOUBLE), 1) AS c5, lens_finite(TRY(log10(CAST(f1 AS DOUBLE)))) AS c6, lens_finite(TRY(pow(CAST(f0 AS DOUBLE), CAST($5::BIGINT AS DOUBLE)))) AS c7 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = 1
+$2 = 2
+$3 = 3
+$4 = 2.5
+$5 = 2
+f0 = a as int
+f1 = duration_ms as number
+
+> web | extend j = parse_json(b), n = array_length(tags), d = todynamic("[1,2]"), b2 = tobool("true"), t2 = todatetime("2026-01-01"), i = toint("7"), h = hash(b, 10)
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, c4 AS o10, c5 AS o11, c6 AS o12, c7 AS o13, _loc AS o14 FROM (SELECT *, CAST(TRY_CAST(f0 AS JSON) AS VARCHAR) AS c1, CASE WHEN json_type(f1) = 'ARRAY' THEN CAST(json_array_length(f1) AS BIGINT) END AS c2, CAST(TRY_CAST($1::VARCHAR AS JSON) AS VARCHAR) AS c3, lens_bool($2::VARCHAR) AS c4, make_timestamp($3::BIGINT) AS c5, TRY_CAST(trunc(lens_num($4::VARCHAR)) AS BIGINT) AS c6, (CAST(hash(f0) >> 1 AS BIGINT) % nullif($5::BIGINT, 0)) AS c7 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "[1,2]"
+$2 = "true"
+$3 = 1767225600000000
+$4 = "7"
+$5 = 10
+f0 = b as text
+f1 = tags as json
+
+> web | where user_id == null or b != null or isempty(b) and isnotempty(user_id)
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE (((f0 IS NULL)) OR (NOT (f1 IS NULL)) OR (((coalesce(f1, '') = '')) AND (NOT (coalesce(f0, '') = ''))))) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+f0 = user_id as text
+f1 = b as text
+
+> web | summarize count() by service | extend share = count_ * 2 | where share > 1 | sort by service asc | take 5
+SELECT c1 AS o0, c2 AS o1, c3 AS o2 FROM (SELECT * FROM (SELECT * FROM (SELECT *, (c2 * $1::BIGINT) AS c3 FROM (SELECT service AS c1, count(*) AS c2 FROM (source) GROUP BY 1)) WHERE (c3 > $2::BIGINT)) ORDER BY c1 ASC NULLS LAST LIMIT 5) ORDER BY c1 ASC NULLS LAST LIMIT 101
+$1 = 2
+$2 = 1
+
+> web | summarize a = count() by service, bin(_time, 1h) | summarize max(a) by service
+SELECT c5 AS o0, c6 AS o1 FROM (SELECT c2 AS c5, max(c4) AS c6 FROM (SELECT service AS c2, c1 AS c3, count(*) AS c4 FROM (SELECT *, make_timestamp(CAST(floor(epoch_us(_time) / $1::BIGINT) AS BIGINT) * $1::BIGINT) AS c1 FROM (source)) GROUP BY 1, 2) GROUP BY 1) ORDER BY c6 DESC NULLS LAST, c5 ASC NULLS LAST LIMIT 101
+$1 = 3600000000
+
+> web | where unknown_field == "x"
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (source) WHERE (f0 = $1::VARCHAR)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+$1 = "x"
+f0 = unknown_field as text
+warning: No event in this dataset has the field `unknown_field`, so it is null everywhere.
+
+> web | take 5 | sort by _time asc | where level == "error"
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, _loc AS o7 FROM (SELECT * FROM (SELECT * FROM (source) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 5) WHERE (level = $1::VARCHAR)) ORDER BY _time ASC NULLS LAST LIMIT 101
+$1 = "error"
+
+> web | where false | count
+SELECT c1 AS o0 FROM (SELECT count(*) AS c1 FROM (SELECT * FROM (source) WHERE $1::BOOLEAN)) ORDER BY c1 DESC NULLS LAST LIMIT 101
+$1 = false
+

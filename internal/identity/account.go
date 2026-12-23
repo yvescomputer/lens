@@ -110,7 +110,7 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request, a *acto
 	if err := s.rotate(w, r, a); err != nil {
 		return err
 	}
-	s.auditUser(ctx, a.user, s.ClientIP(r), "auth.password_changed", "", nil)
+	s.auditUser(ctx, a.user, s.ClientIP(r), "auth.password_change", "", nil)
 	s.mailPasswordChanged(ctx, a.user)
 	return ok(w)
 }
@@ -181,7 +181,7 @@ func (s *Service) enable2FA(w http.ResponseWriter, r *http.Request, a *actor) er
 		return err
 	}
 	undo()
-	return s.secondFactorChanged(w, r, a, "auth.2fa_enabled", "Two-factor is on", "Two-factor sign-in was turned on for your Lens account.", map[string]any{"recovery_codes": codes})
+	return s.secondFactorChanged(w, r, a, "auth.2fa_enable", "Two-factor is on", "Two-factor sign-in was turned on for your Lens account.", map[string]any{"recovery_codes": codes})
 }
 
 func (s *Service) disable2FA(w http.ResponseWriter, r *http.Request, a *actor) error {
@@ -205,7 +205,7 @@ func (s *Service) disable2FA(w http.ResponseWriter, r *http.Request, a *actor) e
 	}); err != nil {
 		return err
 	}
-	return s.secondFactorChanged(w, r, a, "auth.2fa_disabled", "Two-factor is off", "Two-factor sign-in was turned off for your Lens account.", map[string]any{"status": "ok"})
+	return s.secondFactorChanged(w, r, a, "auth.2fa_disable", "Two-factor is off", "Two-factor sign-in was turned off for your Lens account.", map[string]any{"status": "ok"})
 }
 
 var errNo2FA = core.Errorf(409, "2fa_off", "Two-factor is not on.", "Turn it on with POST /v1/me/2fa/setup.")
@@ -229,7 +229,7 @@ func (s *Service) newRecoveryCodes(w http.ResponseWriter, r *http.Request, a *ac
 	}); err != nil {
 		return err
 	}
-	return s.secondFactorChanged(w, r, a, "auth.recovery_codes_created", "New recovery codes", "New recovery codes were created for your Lens account. The old ones no longer work.", map[string]any{"recovery_codes": codes})
+	return s.secondFactorChanged(w, r, a, "auth.recovery_codes_create", "New recovery codes", "New recovery codes were created for your Lens account. The old ones no longer work.", map[string]any{"recovery_codes": codes})
 }
 
 func (s *Service) secondFactorChanged(w http.ResponseWriter, r *http.Request, a *actor, action, title, text string, answer map[string]any) error {
@@ -319,7 +319,7 @@ func (s *Service) deleteMe(w http.ResponseWriter, r *http.Request, a *actor) err
 	}); err != nil {
 		return err
 	}
-	s.audit(ctx, left, a.user.email, "session", s.ClientIP(r), "account.deleted", a.UserID, nil)
+	s.audit(ctx, left, a.user.email, "session", s.ClientIP(r), "account.delete", a.UserID, nil)
 	s.mailTo(ctx, mailLifetime, core.Mail{
 		To: a.user.email, Subject: "Your Lens account was deleted", Heading: "Your account was deleted",
 		Body: []string{"Your Lens account and the orgs that only you owned are gone, including their logs. This cannot be undone."},

@@ -1,0 +1,343 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      web: ${{ steps.filter.outputs.web }}
+      changed: ${{ steps.filter.outputs.changes }} # JSON list of the filters that match
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            server:
+              - '.github/workflows/ci.yaml'
+              - 'cmd/**'
+              - 'docs/**'
+              - 'internal/**'
+              - 'skills/**'
+              - 'test/**'
+              - 'go.mod'
+              - 'go.sum'
+              - 'Makefile'
+              - 'Dockerfile'
+              - '.dockerignore'
+            web:
+              - '.github/workflows/ci.yaml'
+              - 'web/**'
+              - 'docs/site/**'
+            all: &all-sdks
+              - '.github/workflows/ci.yaml'
+              - 'sdks/conformance/**'
+            go: [*all-sdks, 'sdks/go/**']
+            rust: [*all-sdks, 'sdks/rust/**']
+            javascript: [*all-sdks, 'sdks/javascript/**']
+            python: [*all-sdks, 'sdks/python/**']
+            swift: [*all-sdks, 'sdks/swift/**', 'Package.swift']
+            ruby: [*all-sdks, 'sdks/ruby/**']
+            java: [*all-sdks, 'sdks/java/**']
+            php: [*all-sdks, 'sdks/php/**']
+            dotnet: [*all-sdks, 'sdks/dotnet/**']
+            elixir: [*all-sdks, 'sdks/elixir/**']
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache-dependency-path: go.sum
+      - run: make vet
+      - run: go vet -tags e2e ./test/...
+      - run: go test -race ./...
+      - name: The command line client builds without cgo
+        run: make cli
+      - run: make e2e
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.30.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm check
+        working-directory: web
+      - run: pnpm test
+        working-directory: web
+      - run: pnpm build
+        working-directory: web
+
+  image:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: lens:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: It starts with the restrictions of deploy/compose.yaml
+        run: |
+          mkdir -m 700 keys data && sudo chown 10001 keys data
+          docker run --rm -v "$PWD/keys:/keys" lens:ci keygen /keys/root.key
+          docker run -d --name lens -v "$PWD/keys:/keys:ro" -v "$PWD/data:/data" \
+            --read-only --tmpfs /tmp:noexec --cap-drop ALL --security-opt no-new-privileges lens:ci
+          for _ in $(seq 60); do docker exec lens lensd healthcheck && exit 0; sleep 1; done
+          docker logs lens
+          exit 1
+
+  sdk-go:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'go')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache-dependency-path: sdks/go/go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  sdk-rust:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'rust')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  sdk-javascript:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'javascript')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/javascript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  sdk-python:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'python')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/python
+    strategy:
+      matrix:
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run mypy
+      - run: uv run pytest
+
+  sdk-swift:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'swift')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test
+
+  sdk-ruby:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'ruby')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/ruby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: sdks/ruby
+      - run: bundle exec rake test
+
+  sdk-java:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'java')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/java
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - run: mvn --batch-mode verify
+
+  sdk-php:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'php')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/php
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.2"
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer check
+
+  sdk-dotnet:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'dotnet')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/dotnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "8.0"
+      - run: dotnet test
+
+  sdk-elixir:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'elixir')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sdks/elixir
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.17"
+          otp-version: "27"
+      - run: mix deps.get
+      - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
+      - run: mix test
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The gitleaks action needs a licence for organisations, the program does not.
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
+
+  # One check to require in the branch rules. Jobs that were skipped count as passed.
+  done:
+    if: always()
+    needs: [changes, server, web, image, sdk-go, sdk-rust, sdk-javascript, sdk-python, sdk-swift, sdk-ruby, sdk-java, sdk-php, sdk-dotnet, sdk-elixir, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULTS" = 0
+        env:
+          RESULTS: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 1 || 0 }}

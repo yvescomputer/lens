@@ -1,0 +1,68 @@
+import { expect, explore, test } from './test'
+
+test.beforeEach(async ({ ada: _ }) => {})
+
+test('builds and edits a dashboard', async ({ page }) => {
+  await page.goto('/app/dashboards')
+  await page.getByRole('button', { name: 'New dashboard' }).click()
+  await page.getByLabel('Name').fill('Checkout')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('heading', { name: 'Checkout' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Events by level' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Remove Errors', exact: true }).click()
+  const first = page.getByRole('button', { name: /^Move Events by level/ })
+  await first.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('95th percentile of duration by service')
+  await expect(page.getByRole('heading', { name: 'Errors', exact: true })).toHaveCount(0)
+})
+
+test('puts a query from Explore on a dashboard', async ({ page }) => {
+  await page.goto(explore("['shop']\n| summarize n = count() by service", '&tab=chart'))
+  await page.getByRole('button', { name: 'Share' }).click()
+  await page.getByRole('button', { name: /dashboard/i }).click()
+  await page.getByLabel('Panel title').fill('Events by service')
+  await page.getByRole('dialog').getByRole('button', { name: /Add/ }).click()
+  await page.goto('/app/dashboards')
+  await page.getByRole('link', { name: /Shop health/ }).click()
+  await expect(page.getByRole('heading', { name: 'Events by service' })).toBeVisible()
+})
+
+test('creates a monitor from a query and shows what it would have done', async ({ page }) => {
+  await page.goto('/app/monitors/new?q=' + encodeURIComponent("['shop']\n| where level == \"error\""))
+  await page.getByLabel('Name').fill('Any error')
+  await expect(page.getByText(/Would have alerted \d+ times?/)).toBeVisible()
+  await page.getByLabel('Threshold').fill('100000')
+  await expect(page.getByText(/Quiet for the whole time shown/)).toBeVisible()
+  await page.getByRole('button', { name: 'Start watching' }).click()
+  await expect(page.getByRole('heading', { name: 'Any error' })).toBeVisible()
+  await page.goto('/app/monitors')
+  await expect(page.getByRole('link', { name: /Any error/ })).toContainText('above 100,000 in 5m')
+})
+
+test('deletes a dataset only after typing its name', async ({ page }) => {
+  await page.goto('/app/datasets/staging')
+  await page.getByRole('button', { name: 'Delete staging' }).click()
+  const confirm = page.getByRole('button', { name: 'Delete for good' })
+  await expect(confirm).toBeDisabled()
+  await page.getByLabel('Type staging to confirm').fill('staging')
+  await confirm.click()
+  await expect(page).toHaveURL(/\/app\/datasets$/)
+  await expect(page.getByRole('link', { name: 'staging' })).toHaveCount(0)
+})
+
+test('goes anywhere from the command palette', async ({ page }) => {
+  await page.goto('/app/datasets')
+  await expect(page.getByRole('heading', { name: 'Datasets' })).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog').getByRole('combobox')).toBeFocused()
+  await page.keyboard.type('audit')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/settings\/audit/)
+  await page.keyboard.press('?')
+  await expect(page.getByRole('dialog', { name: /Keyboard/ })).toBeVisible()
+})

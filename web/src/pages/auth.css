@@ -1,0 +1,106 @@
+.auth {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+}
+.auth > header {
+  padding: 18px 24px;
+}
+.auth > header a {
+  display: inline-block;
+}
+.auth main {
+  width: min(420px, 100%);
+  margin: 0 auto;
+  padding: 6vh 24px 48px;
+  outline: none;
+}
+.auth-title {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 14px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--ink);
+}
+.auth-title h1 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.auth-title .loupe {
+  margin-bottom: -16px;
+}
+.auth-lead {
+  margin-bottom: 18px;
+  color: var(--ink-2);
+}
+.auth-lead b {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.auth .form {
+  max-width: none;
+}
+.auth .btn.primary {
+  min-height: 38px;
+  padding-inline: 18px;
+}
+.auth .notice {
+  margin-bottom: 0;
+}
+.auth main > .notice {
+  margin-bottom: 18px;
+}
+.between {
+  justify-content: space-between;
+}
+.auth-foot {
+  margin-top: 26px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.auth-who {
+  width: min(420px, 100%);
+  margin: -24px auto 40px;
+  padding: 0 24px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.auth-note {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.code-input {
+  font-size: 22px !important;
+  letter-spacing: 0.24em;
+}
+.new-password {
+  position: relative;
+}
+.new-password > .link {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 13px;
+}
+.scopes {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.scopes legend {
+  margin-bottom: 8px;
+}
+.big-code {
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  font: 600 28px/1.2 var(--mono);
+  letter-spacing: 0.12em;
+  text-align: center;
+}

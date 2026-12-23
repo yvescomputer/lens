@@ -27,6 +27,7 @@ const (
 	maxDepth      = 10
 	maxCauses     = 5
 	maxEventBytes = 1_000_000
+	maxValues     = 50_000 // so that a huge object graph cannot block the app
 	timeFormat    = "2006-01-02T15:04:05.000000Z"
 )
 
@@ -104,7 +105,16 @@ type ref struct {
 
 type walk struct {
 	*encoder
-	open map[ref]bool
+	open   map[ref]bool
+	values int // written inside of containers
+}
+
+var tooBig = reflect.ValueOf("[too big]")
+
+// next counts a value of a container. When it reports false, tooBig takes the value's place and the container ends.
+func (w *walk) next() bool {
+	w.values++
+	return w.values <= maxValues
 }
 
 // member appends "name":value, with a comma when buf is not empty and does not end in '{'.
@@ -144,6 +154,13 @@ func (w *walk) value(buf []byte, v reflect.Value, depth int) (out []byte) {
 		return append(buf, "null"...)
 	}
 	if v.CanInterface() {
+		if v.CanAddr() && v.Kind() != reflect.Pointer {
+			// Like encoding/json: methods on the pointer count for fields of a struct behind a pointer.
+			switch v.Addr().Interface().(type) {
+			case json.Marshaler, encoding.TextMarshaler:
+				v = v.Addr()
+			}
+		}
 		if out, ok := w.known(buf, v, depth); ok {
 			return out
 		}
@@ -198,6 +215,8 @@ func (w *walk) known(buf []byte, v reflect.Value, depth int) ([]byte, bool) {
 	case slog.Value:
 		return w.slogValue(buf, x, depth), true
 	case *url.URL:
+		return appendString(buf, x.Redacted()), true
+	case url.URL:
 		return appendString(buf, x.Redacted()), true
 	case json.Number:
 		if !json.Valid([]byte(x)) || hugeInteger(string(x)) {
@@ -276,6 +295,10 @@ func (w *walk) mapValue(buf []byte, v reflect.Value, depth int) []byte {
 	sort.Strings(keys)
 	buf = append(buf, '{')
 	for _, k := range keys {
+		if !w.next() {
+			buf = w.member(buf, k, tooBig, depth)
+			break
+		}
 		buf = w.member(buf, k, values[k], depth)
 	}
 	return append(buf, '}')
@@ -298,6 +321,10 @@ func (w *walk) list(buf []byte, v reflect.Value, depth int) []byte {
 	for i := 0; i < v.Len(); i++ {
 		if i > 0 {
 			buf = append(buf, ',')
+		}
+		if !w.next() {
+			buf = w.value(buf, tooBig, depth)
+			break
 		}
 		buf = w.value(buf, v.Index(i), depth)
 	}
@@ -326,6 +353,9 @@ func (w *walk) structMembers(buf []byte, v reflect.Value, depth int) []byte {
 		}
 		if tag == "" {
 			tag = f.Name
+		}
+		if !w.next() {
+			return w.member(buf, tag, tooBig, depth)
 		}
 		buf = w.member(buf, tag, fv, depth)
 	}

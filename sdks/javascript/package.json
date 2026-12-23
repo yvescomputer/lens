@@ -149,13 +149,15 @@
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/*.test.mjs'",
-    "test:bun": "bun test ./test/conformance.test.mjs ./test/core.test.mjs",
+    "test:bun": "bun test ./test/conformance.test.mjs ./test/core.test.mjs ./test/bridges.test.mjs",
     "load": "node test/load.mjs",
-    "prepack": "npm run typecheck && npm run build"
+    "prepack": "npm run typecheck && npm run build",
+    "check:package": "publint && attw --pack ."
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.6",
     "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/core": "^3.2.0",
     "@opentelemetry/resources": "^3.2.0",
     "@opentelemetry/sdk-logs": "^3.2.0",
     "@opentelemetry/sdk-trace": "^3.2.0",

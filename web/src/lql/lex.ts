@@ -93,6 +93,6 @@ export function highlight(text: string): Span[] {
     if (prev?.text !== '.' && WORDS.has(t.text)) return { text: t.text, cls: 'word' }
     if (solid[i + 1]?.text === '(') return { text: t.text, cls: 'fn' }
     if (!prev && solid[i + 1]?.kind !== 'op') return { text: t.text, cls: 'source' }
-    return { text: t.text, cls: 'field' }
+    return { text: t.text, cls: 'path' }
   })
 }

@@ -91,6 +91,8 @@ func TestExitCodes(t *testing.T) {
 		f.run(want, "datasets")
 	}
 	f.contains(f.err.String(), `{"error":{"code":"x","message":"nope","hint":"try y"}}`)
+	f.mux.HandleFunc("POST /v1/datasets", reply(403, `{"error":{"code":"dataset_limit","message":"20 datasets"}}`))
+	f.run(5, "datasets", "create", "x")
 	f.run(2, "nonsense")
 	f.run(2, "query")
 	f.run(2, "tail", "web", "--level", "loud")
@@ -107,6 +109,20 @@ func TestExitCodes(t *testing.T) {
 const queryAnswer = `{"dataset":"web","start":"2026-01-02T03:00:00Z","end":"2026-01-02T04:00:00Z",
 "columns":[{"name":"_time","type":"datetime"},{"name":"message","type":"string"},{"name":"n","type":"long"},{"name":"span_id","type":"string"}],
 "rows":[["2026-01-02T03:04:05.678Z","bad \u001b[31mred\nline",9007199254740993,null]],"truncated":true,"stats":{"elapsed_ms":4,"rows_scanned":1,"bytes_scanned":2000,"segments":1}}`
+
+func TestQueryWarnings(t *testing.T) {
+	f := setup(t)
+	f.mux.HandleFunc("POST /v1/query", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"dataset":"web","columns":[{"name":"a","type":"string"}],"rows":[[null]],"warnings":["No event has the field \u001b[31mhtp"],"stats":{}}`)
+	})
+	f.run(0, "query", "['web']")
+	f.contains(f.out.String(), `"warnings":["No event`)
+	f.run(0, "query", "['web']", "--ndjson")
+	f.contains(f.err.String(), "warning: No event has the field")
+	if strings.Contains(f.err.String(), "\x1b[31m") {
+		t.Errorf("escape codes reach the terminal: %q", f.err.String())
+	}
+}
 
 func TestQuery(t *testing.T) {
 	f := setup(t)
@@ -382,7 +398,7 @@ func TestMCPInstall(t *testing.T) {
 
 	path := filepath.Join(os.Getenv("HOME"), ".cursor", "mcp.json")
 	os.MkdirAll(filepath.Dir(path), 0o700)
-	os.WriteFile(path, []byte(`{"other":1,"mcpServers":{"x":{"command":"y"}}}`), 0o600)
+	os.WriteFile(path, []byte(`{"other":1,"mcpServers":{"x":{"url":"https://x.example.com/?a=1&b=2"}}}`), 0o600)
 	f.run(0, "mcp", "install", "cursor")
 	b, _ := os.ReadFile(path)
 	var got map[string]any
@@ -391,6 +407,7 @@ func TestMCPInstall(t *testing.T) {
 	if got["other"] != 1.0 || servers["x"] == nil || servers["lens"].(map[string]any)["url"] != "https://lens.example.com/mcp" {
 		t.Errorf("mcp.json: %s", b)
 	}
+	f.contains(string(b), "?a=1&b=2")
 	os.WriteFile(path, []byte("{ // comment\n}"), 0o600)
 	f.run(1, "mcp", "install", "cursor")
 	if b, _ := os.ReadFile(path); string(b) != "{ // comment\n}" {

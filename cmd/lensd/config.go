@@ -8,6 +8,10 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/yvescomputer/lens/internal/identity"
+	"github.com/yvescomputer/lens/internal/keys"
+	"github.com/yvescomputer/lens/internal/store"
 )
 
 type config struct {
@@ -87,4 +91,11 @@ func inside(dir, file string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func (c config) metaDB() string { return filepath.Join(c.data, "meta.db") }
+func (c config) metaDB() string { return filepath.Join(c.data, metaFile) }
+
+func (c config) identity(db *store.DB, ring *keys.Ring) identity.Config {
+	return identity.Config{
+		DB: db, Keys: ring, Origin: c.origin, Signups: c.signups, UnlimitedEmails: c.unlimitedEmails, TrustedProxies: c.trustedProxies,
+		MailMode: c.mailMode, MailFrom: c.mailFrom, AWSRegion: c.awsRegion, SESConfigurationSet: c.sesConfigurationSet,
+	}
+}

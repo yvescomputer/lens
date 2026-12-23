@@ -56,9 +56,11 @@ function moment(r: () => number, incident: boolean): Draft[] {
   const order = `ord_${hex(r, 8)}`
   const amount = Math.round(r() * 22000 + 900) / 100
   const spans = [hex(r, 16), hex(r, 16), hex(r, 16)] as const
-  const broken = incident && region === 'eu-west' && r() < 0.62
+  // The provider takes its time in eu-west. Until the new timeout, that was only slow.
+  const answers = Math.round(region === 'eu-west' ? 1900 + r() * 2000 : 1100 + r() * 900)
+  const broken = incident && answers > 3000
   const version = incident ? '2.14.0' : '2.13.4'
-  const provider = broken ? 3000 : Math.round(1100 + r() * (region === 'eu-west' ? 2900 : 900))
+  const provider = broken ? 3000 : answers
   const span = (i: 0 | 1 | 2, name: string, ms: number) => ({ kind: 'span', name, duration_ms: ms, ...(i ? { parent_span_id: spans[i - 1] } : {}) })
   const out: Draft[] = [
     { level: 'info', service: 'checkout', message: `order ${order} started`, trace_id, span_id: spans[1], after: 13, attrs: { order_id: order, amount, currency: 'EUR', items: Math.ceil(r() * 4), region } },

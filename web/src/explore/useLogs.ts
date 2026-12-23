@@ -58,31 +58,31 @@ export function useLogs(source: LogSource, q: string, range: Range, live: boolea
     return () => abort.abort()
   }, [source, text, rangeKey, turn])
 
+  const latest = useRef(state)
+  latest.current = state
   const loadMore = useCallback(() => {
-    setState((s) => {
-      const oldest = s.events.at(-1)
-      if (paging.current || !s.more || !oldest || !s.result || s.events.length >= MAX_ROWS) return s
-      const abort = (paging.current = new AbortController())
-      const done = (update: (s: typeof state) => typeof state) => {
-        if (abort.signal.aborted) return
-        paging.current = undefined
-        setState(update)
-      }
-      const limit = paged ? PAGE : Math.min(MAX_ROWS, s.events.length * 4)
-      const window = paged
-        // The end is exclusive and several events can share a millisecond, so overlap by one and drop repeats.
-        ? { start: s.result.start, end: new Date(Date.parse(oldest._time) + 1).toISOString() }
-        : { start: s.result.start, end: s.result.end }
-      source.query({ query: text, ...window, limit }, abort.signal).then(
-        (r) => done((now) => {
-          const fresh = (toEvents(r) ?? []).filter((e) => !ids.current.has(e._id))
-          fresh.forEach((e) => ids.current.add(e._id))
-          return { ...now, events: [...now.events, ...fresh], more: r.truncated && fresh.length > 0 }
-        }),
-        (e: unknown) => done((now) => ({ ...now, more: false, error: asError(e) })),
-      )
-      return s
-    })
+    const s = latest.current
+    const oldest = s.events.at(-1)
+    if (paging.current || s.loading || !s.more || !oldest || !s.result || s.events.length >= MAX_ROWS) return
+    const abort = (paging.current = new AbortController())
+    const done = (update: (s: typeof state) => typeof state) => {
+      if (abort.signal.aborted) return
+      paging.current = undefined
+      setState(update)
+    }
+    const limit = paged ? PAGE : Math.min(MAX_ROWS, s.events.length * 4)
+    const window = paged
+      // The end is exclusive and several events can share a millisecond, so overlap by one and drop repeats.
+      ? { start: s.result.start, end: new Date(Date.parse(oldest._time) + 1).toISOString() }
+      : { start: s.result.start, end: s.result.end }
+    source.query({ query: text, ...window, limit }, abort.signal).then(
+      (r) => {
+        const fresh = (toEvents(r) ?? []).filter((e) => !ids.current.has(e._id))
+        if (!abort.signal.aborted) fresh.forEach((e) => ids.current.add(e._id))
+        done((now) => ({ ...now, events: [...now.events, ...fresh], more: r.truncated && fresh.length > 0 }))
+      },
+      (e: unknown) => done((now) => ({ ...now, more: false, error: asError(e) })),
+    )
   }, [source, text, paged])
 
   const add = useCallback((fresh: LogEvent[]) => {
@@ -141,11 +141,9 @@ export function useLogs(source: LogSource, q: string, range: Range, live: boolea
   }, [source, live, dataset, filter, add])
 
   const flush = useCallback(() => {
-    setWaiting((w) => {
-      if (w.length) queueMicrotask(() => add(w))
-      return NONE
-    })
-  }, [add])
+    add(waiting)
+    setWaiting(NONE)
+  }, [add, waiting])
   useEffect(() => {
     if (!hold && waiting.length) flush()
   }, [hold, waiting.length, flush])

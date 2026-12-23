@@ -134,6 +134,7 @@ type createMonitorIn struct {
 	Interval  string   `json:"interval,omitempty" jsonschema:"time between checks, default 1m, at least 1m"`
 	Emails    []string `json:"emails,omitempty" jsonschema:"verified addresses of organisation members"`
 	Webhook   string   `json:"webhook,omitempty" jsonschema:"https URL that receives a signed POST"`
+	Repeat    bool     `json:"repeat,omitempty" jsonschema:"notify again every 24 h while it keeps firing"`
 }
 
 type MonitorResult struct {
@@ -159,7 +160,7 @@ func (s *server) tested(ctx context.Context, c call, verb string, m *api.Monitor
 
 func (s *server) createMonitor(ctx context.Context, c call, in createMonitorIn) (string, *MonitorResult, error) {
 	m, err := s.API.CreateMonitor(ctx, c.p, c.r, api.MonitorInput{Name: in.Name, Query: in.Query, Op: in.Op, Threshold: in.Threshold,
-		Window: in.Window, Interval: in.Interval, Notify: monitor.Notify{Emails: nonNil(in.Emails), Webhook: in.Webhook}})
+		Window: in.Window, Interval: in.Interval, Notify: monitor.Notify{Emails: nonNil(in.Emails), Webhook: in.Webhook, Repeat: in.Repeat}})
 	if err != nil {
 		return "", nil, err
 	}
@@ -253,7 +254,7 @@ type PanelInfo struct {
 }
 
 func (s *server) dashboardInfo(d api.Dashboard) DashboardInfo {
-	info := DashboardInfo{ID: d.ID, Name: clean(d.Name), Range: d.Range, URL: s.Origin + "/dashboards/" + d.ID, Panels: []PanelInfo{}}
+	info := DashboardInfo{ID: d.ID, Name: clean(d.Name), Range: d.Range, URL: s.Origin + "/app/dashboards/" + d.ID, Panels: []PanelInfo{}}
 	for _, p := range d.Panels {
 		info.Panels = append(info.Panels, PanelInfo{clean(p.Title), clean(p.Query), p.Viz})
 	}

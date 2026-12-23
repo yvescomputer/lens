@@ -52,6 +52,7 @@ type Config struct {
 
 	// OnOrgDeleted erases the org's datasets and everything other packages keep for it. It is
 	// retried until it succeeds, so it must be idempotent. The org's data key is destroyed after.
+	// Without it, deletions stay queued for a process that has it.
 	OnOrgDeleted func(ctx context.Context, orgID string) error
 
 	Now func() time.Time
@@ -94,9 +95,6 @@ func newService(cfg Config, argon argonParams, run bool) (*Service, error) {
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 20 * time.Second}
-	}
-	if cfg.OnOrgDeleted == nil {
-		cfg.OnOrgDeleted = func(context.Context, string) error { return nil }
 	}
 	switch cfg.Signups {
 	case "":
@@ -189,6 +187,11 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if errors.As(err, &t) {
 		err = t.write(w)
 	}
+	var o *oauthError
+	if errors.As(err, &o) {
+		o.write(w)
+		return
+	}
 	if err != nil {
 		httpx.Fail(w, r, err)
 	}
@@ -196,6 +199,17 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) Routes(mux *http.ServeMux) {
 	open := func(pattern string, h handler) { mux.Handle(pattern, h) }
+	// Another site must not be able to start a sign-up or a sign-in in the visitor's browser.
+	auth := func(pattern string, h handler) {
+		mux.Handle(pattern, handler(func(w http.ResponseWriter, r *http.Request) error {
+			if r.Header.Get("Origin") != "" {
+				if err := s.checkOrigin(r); err != nil {
+					return err
+				}
+			}
+			return h(w, r)
+		}))
+	}
 	// session routes refuse API tokens and OAuth grants: no token can reach account settings.
 	session := func(pattern string, h func(http.ResponseWriter, *http.Request, *actor) error) {
 		mux.Handle(pattern, handler(func(w http.ResponseWriter, r *http.Request) error {
@@ -207,14 +221,14 @@ func (s *Service) Routes(mux *http.ServeMux) {
 		}))
 	}
 
-	open("POST /v1/auth/signup", s.signup)
-	open("POST /v1/auth/verify-email", s.verifyEmail)
-	open("POST /v1/auth/verify-email/resend", s.resendCode)
-	open("POST /v1/auth/login", s.login)
-	open("POST /v1/auth/login/2fa", s.loginSecondFactor)
-	open("POST /v1/auth/logout", s.logout)
-	open("POST /v1/auth/forgot", s.forgot)
-	open("POST /v1/auth/reset", s.reset)
+	auth("POST /v1/auth/signup", s.signup)
+	auth("POST /v1/auth/verify-email", s.verifyEmail)
+	auth("POST /v1/auth/verify-email/resend", s.resendCode)
+	auth("POST /v1/auth/login", s.login)
+	auth("POST /v1/auth/login/2fa", s.loginSecondFactor)
+	auth("POST /v1/auth/logout", s.logout)
+	auth("POST /v1/auth/forgot", s.forgot)
+	auth("POST /v1/auth/reset", s.reset)
 
 	session("GET /v1/me", s.getMe)
 	session("PATCH /v1/me", s.patchMe)

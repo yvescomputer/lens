@@ -25,15 +25,15 @@ func closest(name string, candidates []string) string {
 	best, bestScore := "", 1<<30
 	for _, c := range candidates {
 		cl := strings.ToLower(c)
-		score := distance(low, cl)
-		limit := max(1, min(len(low), len(cl))/3)
+		// Scores are doubled edits, so that a shared beginning can rank just below a typo.
+		score, limit := 2*distance(low, cl), 2*max(1, min(len(low), len(cl))/3)
 		switch {
 		case cl == low:
 			score = 0
 		case len(low) >= 3 && (strings.HasSuffix(cl, "."+low) || strings.HasSuffix(low, "."+cl)):
-			score = 1
-		case len(low) >= 3 && (strings.HasPrefix(cl, low) || strings.HasPrefix(low, cl) && len(cl) >= 3):
-			score = min(score, limit)
+			score = 2
+		case score > limit && len(low) >= 3 && (strings.HasPrefix(cl, low) || strings.HasPrefix(low, cl) && len(cl) >= 3):
+			score, limit = limit+1, limit+1
 		}
 		if score <= limit && (score < bestScore || score == bestScore && c < best) {
 			best, bestScore = c, score

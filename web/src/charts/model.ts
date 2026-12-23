@@ -40,18 +40,23 @@ const nameOf = (r: QueryResult, s: Shape, row: unknown[], value: number): string
   return s.values.length > 1 ? `${group} ${column}` : group
 }
 
-/** Rows as time series, with missing buckets of counts filled as zero. */
-export function timeModel(r: QueryResult): TimeModel | undefined {
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
+
+// No events means zero of them, but it does not mean a smallest or a typical value of zero.
+const isCount = (c: { name: string; type: string }) => c.type === 'long' && !/^(min|max|avg|median|percentile|p\d+)/i.test(c.name)
+
+/** Rows as time series, with missing buckets of counts filled as zero. Without `known`, the step is read from the rows. */
+export function timeModel(r: QueryResult, known?: number): TimeModel | undefined {
   const s = shapeOf(r)
   if (s.time < 0 || !s.values.length || !r.rows.length) return
   const seen = [...new Set(r.rows.map((row) => Date.parse(String(row[s.time]))))].filter((t) => !Number.isNaN(t)).sort((a, b) => a - b)
   if (!seen.length) return
   const start = Date.parse(r.start)
   const end = Date.parse(r.end)
-  const step = seen.length > 1 ? Math.min(...seen.slice(1).map((t, i) => t - seen[i]!)) : Math.max(1000, (end - start) / 60)
+  const step = known ?? (seen.length > 1 ? seen.slice(1).map((t, i) => t - seen[i]!).reduce(gcd) : Math.max(1000, (end - start) / 60))
   const regular = seen.every((t) => (t - seen[0]!) % step === 0) && (end - start) / step < 2000
   const times: number[] = []
-  if (regular) for (let t = seen[0]! - Math.floor((seen[0]! - start) / step + 1e-9) * step; t < end; t += step) times.push(t)
+  if (regular) for (let t = seen[0]! - Math.max(0, Math.floor((seen[0]! - start) / step + 1e-9)) * step; t < end; t += step) times.push(t)
   else times.push(...seen)
   const at = new Map(times.map((t, i) => [t, i]))
   const series = new Map<string, Series>()
@@ -61,7 +66,7 @@ export function timeModel(r: QueryResult): TimeModel | undefined {
     for (const v of s.values) {
       const name = nameOf(r, s, row, v)
       let one = series.get(name)
-      if (!one) series.set(name, (one = { name, values: times.map(() => (regular && r.columns[v]!.type === 'long' ? 0 : null)) }))
+      if (!one) series.set(name, (one = { name, values: times.map(() => (regular && isCount(r.columns[v]!) ? 0 : null)) }))
       const x = row[v]
       one.values[i] = x === null || x === undefined ? null : Number(x)
     }

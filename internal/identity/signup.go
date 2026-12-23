@@ -195,13 +195,20 @@ func (s *Service) verifyEmail(w http.ResponseWriter, r *http.Request) error {
 	for _, a := range attempts {
 		own = own || subtle.ConstantTimeCompare(a.browser, browser) == 1
 	}
-	key, column := "verify:"+email, "tries"
+	column := "tries"
 	if own {
-		key, column = "verify-own:"+email+":"+string(browser), "browser_tries"
+		column = "browser_tries"
+	}
+	// The keys must not depend on whether a sign-up was found, or the throttle would tell that
+	// the address has no account yet. The last one bounds parallel guesses from many networks.
+	caller := network(s.ClientIP(r))
+	if cookieValue(r, signupCookie) != "" {
+		caller = string(browser)
 	}
 	undo, err := s.limits.take(
 		limitKey{"verify-ip:" + network(s.ClientIP(r)), policy{free: 20, base: 30 * time.Second, max: 15 * time.Minute, forget: time.Hour}},
-		limitKey{key, policy{free: codeTries, base: 30 * time.Second, max: 15 * time.Minute, forget: time.Hour}})
+		limitKey{"verify:" + email + ":" + caller, policy{free: codeTries, base: 30 * time.Second, max: 15 * time.Minute, forget: time.Hour}},
+		limitKey{"verify:" + email, policy{free: 30, base: time.Second, max: 45 * time.Second, forget: time.Hour}})
 	if err != nil {
 		return err
 	}
@@ -249,7 +256,7 @@ func (s *Service) verifyEmail(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	undo()
-	s.auditUser(ctx, u, s.ClientIP(r), "account.created", u.id, nil)
+	s.auditUser(ctx, u, s.ClientIP(r), "account.create", u.id, nil)
 	if password == "" {
 		if err := s.startReset(ctx, u, "Choose your password"); err != nil {
 			return err
@@ -325,6 +332,6 @@ func (s *Service) CreateVerifiedUser(ctx context.Context, email, name, password 
 	}); err != nil {
 		return "", "", err
 	}
-	s.audit(ctx, []string{orgID}, "server operator", "system", "", "account.created", u.id, nil)
+	s.audit(ctx, []string{orgID}, "server operator", "system", "", "account.create", u.id, nil)
 	return u.id, orgID, nil
 }

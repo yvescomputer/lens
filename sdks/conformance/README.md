@@ -33,6 +33,7 @@ One event:
 `-Infinity`. Dates become RFC 3339 UTC. Bytes become `[<n> bytes]`. Integers too big for the language's JSON numbers become strings.
 A reference to a container that is still open becomes `[circular]`. Other objects use the language's usual plain form (public fields or
 string form). A value whose conversion throws becomes `[unserializable]`. The event is always sent.
+An SDK may stop after 50,000 values in one event, so that a huge object graph cannot block the app; the first value it leaves out becomes `[too big]`.
 
 **Errors** anywhere in the fields become `{type, message, stack, cause?}`, with at most 5 causes. `type` may be qualified (`app.DemoError`).
 `stack` is left out where the language has none. An SDK may add `code` when the error has one.

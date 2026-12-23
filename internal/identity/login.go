@@ -246,7 +246,15 @@ func (s *Service) forgot(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.limits.take(s.mailLimits(r, "reset", email)...); err != nil {
+	device, err := s.knownDevice(r, email)
+	if err != nil {
+		return err
+	}
+	limits := s.mailLimits(r, "reset", email)
+	if device != "" { // others asking for this address must not use up the owner's requests
+		limits[1].key = "mail-reset-device:" + device
+	}
+	if _, err := s.limits.take(limits...); err != nil {
 		return err
 	}
 	ip := s.ClientIP(r)
@@ -255,7 +263,7 @@ func (s *Service) forgot(w http.ResponseWriter, r *http.Request) error {
 		if err != nil || u == nil {
 			return err
 		}
-		s.auditUser(ctx, u, ip, "auth.reset_requested", "", nil)
+		s.auditUser(ctx, u, ip, "auth.password_reset_request", "", nil)
 		return s.startReset(ctx, u, "Reset your password")
 	})
 	accepted(w, "ok")

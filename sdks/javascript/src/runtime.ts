@@ -103,10 +103,27 @@ export function prefix(s: string, max: number): string {
 }
 
 export function randomHex(bytes: number): string {
-  const b = shared.escape(() => crypto.getRandomValues(new Uint8Array(bytes)))
+  const b = new Uint8Array(bytes)
+  shared.escape(() => {
+    try {
+      crypto.getRandomValues(b)
+    } catch {
+      // Convex mutations may only use the seeded Math.random. These ids are labels, not secrets.
+      for (let i = 0; i < bytes; i++) b[i] = Math.random() * 256
+    }
+  })
   let out = ''
   for (const x of b) out += (x < 16 ? '0' : '') + x.toString(16)
   return out
+}
+
+/** setTimeout, or nothing in runtimes that refuse timers. */
+export function later(fn: () => void, ms: number): ReturnType<typeof setTimeout> | undefined {
+  try {
+    return setTimeout(fn, ms)
+  } catch {
+    return undefined
+  }
 }
 
 /** The host's "keep this request alive" hook on Vercel and on platforms that run Next.js. */
@@ -115,18 +132,56 @@ export function requestContext(): { waitUntil?: (p: Promise<unknown>) => void } 
 }
 
 const spanKey = Symbol.for('OpenTelemetry Context Key SPAN')
+const suppressKey = Symbol.for('OpenTelemetry SDK Context Key SUPPRESS_TRACING')
+
+const otel = () => g[Symbol.for('opentelemetry.js.api.1')]
+
+/** Runs `fn` with OpenTelemetry tracing off. Otherwise every delivery would make a span, and with LensSpanExporter
+ * that span would cause the next delivery, forever. */
+export function untraced<T>(fn: () => T): T {
+  const manager = otel()?.context
+  const context = manager?.active?.()
+  return typeof context?.setValue === 'function' ? manager.with(context.setValue(suppressKey, true), fn) : fn()
+}
 
 /** Ids of the active OpenTelemetry span, if the app runs OpenTelemetry. */
 export function otelSpan(): { traceId: string; spanId: string } | undefined {
-  const api = g[Symbol.for('opentelemetry.js.api.1')]
-  if (!api) return undefined
-  const span = api.context?.active?.()?.getValue?.(spanKey)
+  const span = otel()?.context?.active?.()?.getValue?.(spanKey)
   const ids = span?.spanContext?.()
   return ids?.traceId && !/^0+$/.test(ids.traceId) ? ids : undefined
 }
 
-/** Flushes on a natural exit and on SIGTERM/SIGINT. The signal is raised again, so exit codes stay the same;
- * if the app has its own handler, that one stays in charge of exiting. */
+export interface Remains {
+  url: string
+  headers: Record<string, string>
+  bodies: string[]
+}
+
+const SEND_SYNC = `let s='';process.stdin.on('data',d=>s+=d).on('end',async()=>{const{url,headers,bodies}=JSON.parse(s)
+for(const b of bodies){const r=await fetch(url,{method:'POST',headers,redirect:'manual',body:require('node:zlib').gzipSync(b)});if(!r.ok)process.exit(1)}process.exit(0)})`
+
+/** Nothing asynchronous runs after process.exit() or a crash, and the last events before one matter most (Next.js calls
+ * process.exit() on SIGTERM too). So a short-lived child process sends them while this one waits, 3 s at most.
+ * The token goes through stdin, never through the arguments. */
+function sendSync(remains: Remains | undefined): boolean {
+  if (!remains || !proc.execPath || proc.versions?.electron || proc.versions?.deno) return false
+  try {
+    const { status } = builtin('node:child_process').spawnSync(proc.execPath, ['-e', SEND_SYNC], {
+      input: JSON.stringify(remains),
+      stdio: ['pipe', 'ignore', 'ignore'],
+      env: { ...proc.env, NODE_OPTIONS: '' },
+      timeout: 3000,
+      killSignal: 'SIGKILL',
+      windowsHide: true,
+    })
+    return status === 0
+  } catch {
+    return false
+  }
+}
+
+/** Flushes on a natural exit and on SIGTERM/SIGINT. If nobody else listens, the signal is raised again afterwards, so
+ * the process ends as it would have without this. Otherwise the other handler stays in charge of exiting. */
 export function hookProcess(): void {
   if (shared.hooked || typeof proc?.on !== 'function') return
   shared.hooked = true
@@ -137,19 +192,23 @@ export function hookProcess(): void {
     for (const c of shared.clients) if (c.unsent > 0) void c.close(1)
   })
   proc.on('exit', () => {
-    let left = 0
-    for (const c of shared.clients) left += c.unsent
-    if (left) warn(`${left} events were not sent. Call "await lens.close()" before process.exit().`)
+    for (const c of shared.clients) {
+      const left = c.unsent
+      if (left && !sendSync(c.remains())) warn(`${left} events were not sent before the process ended.`)
+    }
   })
   for (const signal of ['SIGTERM', 'SIGINT']) {
     const handler = async () => {
-      await drain()
-      if (proc.listenerCount(signal) > 1) return
+      // Removed at once: a second Ctrl-C ends the process, and libraries that only exit when they are the last
+      // listener (signal-exit) still do. First in line, so a once() handler of the app is still counted.
       proc.removeListener(signal, handler)
-      proc.kill(proc.pid, signal)
+      const alone = proc.listenerCount(signal) === 0
+      await drain()
+      if (alone) proc.kill(proc.pid, signal)
+      else proc.prependListener(signal, handler)
     }
     try {
-      proc.on(signal, handler)
+      proc.prependListener(signal, handler)
     } catch {
       // Worker runtimes may refuse signal handlers.
     }

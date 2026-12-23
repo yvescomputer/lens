@@ -57,8 +57,10 @@ func (a *API) Handler(next http.Handler) http.Handler {
 			}
 			level := slog.LevelInfo
 			switch {
-			case w.status >= 500:
+			case w.status == http.StatusInternalServerError:
 				level = slog.LevelError
+			case w.status > http.StatusInternalServerError: // a known condition: overload, shutdown, a webhook that fails
+				level = slog.LevelWarn
 			case r.URL.Path == "/healthz":
 				level = slog.LevelDebug
 			}

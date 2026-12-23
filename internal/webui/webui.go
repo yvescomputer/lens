@@ -21,6 +21,7 @@ import (
 
 	"github.com/yvescomputer/lens/docs"
 	"github.com/yvescomputer/lens/docs/site"
+	"github.com/yvescomputer/lens/skills"
 )
 
 // dist is a copy of web/dist, made by "make web". The all: prefix keeps .gitkeep, so the
@@ -97,7 +98,7 @@ func build(dist fs.FS, origin string) (*UI, error) {
 	}
 	text("/llms.txt", "text/plain; charset=utf-8", site.LLMsTxt(origin))
 	text("/llms-full.txt", "text/plain; charset=utf-8", site.LLMsFullTxt(origin))
-	text("/skill.md", markdown, site.Skill(origin))
+	text("/skill.md", markdown, site.Localize(skills.Lens, origin))
 	text("/openapi.json", "application/json; charset=utf-8", site.Localize(string(docs.OpenAPI), origin))
 	text("/robots.txt", "text/plain; charset=utf-8", "User-agent: *\nDisallow: /v1/\nDisallow: /oauth/\nDisallow: /mcp\nAllow: /\n")
 	if u.index != nil {
@@ -197,9 +198,16 @@ func wantsMarkdown(r *http.Request) bool {
 	return false
 }
 
-func (u *UI) Routes(mux *http.ServeMux) { mux.Handle("GET /", u) }
+// Routes takes every path that nothing else handles. The pattern has no method, because
+// "GET /" would conflict with patterns such as "/v1/".
+func (u *UI) Routes(mux *http.ServeMux) { mux.Handle("/", u) }
 
 func (u *UI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed.", http.StatusMethodNotAllowed)
+		return
+	}
 	p := r.URL.Path
 	if f := u.files[p]; f != nil {
 		f.serve(w, r, http.StatusOK)
@@ -220,7 +228,8 @@ func (u *UI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (u *UI) docs(w http.ResponseWriter, r *http.Request, slug string) {
 	w.Header().Add("Vary", "Accept")
-	if wantsMarkdown(r) {
+	slug, markdown := strings.CutSuffix(slug, ".md")
+	if markdown || wantsMarkdown(r) {
 		f := u.files["/docs/"+slug+".md"]
 		if slug == "" {
 			f = u.files["/llms.txt"]

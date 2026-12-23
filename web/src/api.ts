@@ -135,8 +135,9 @@ export interface Invite {
   id: string
   email: string
   role: Role
-  created_at?: string
-  expires_at?: string
+  invited_by?: string
+  created_at: string
+  expires_at: string
 }
 
 export type Scope = 'ingest' | 'query' | 'manage'
@@ -150,6 +151,7 @@ export interface Token {
   created_at: string
   last_used_at: string | null
   expires_at: string | null
+  /** Email address of the person. */
   created_by?: string
 }
 
@@ -232,6 +234,7 @@ export interface MonitorCheck {
   state: string
   value: number | null
   error?: string
+  notified?: boolean
 }
 
 export interface Usage {
@@ -246,13 +249,32 @@ export interface Usage {
 export interface OAuthRequest {
   client_name: string
   redirect_uri: string
+  redirect_host: string
   scopes: Scope[]
+  org_id: string
+  expires_at: string
+}
+
+/** An app connected through OAuth. */
+export interface Grant {
+  id: string
+  client_name: string
+  redirect_host: string
+  scopes: Scope[]
+  created_at: string
+  last_used_at: string | null
+  created_by?: string
 }
 
 export interface DeviceRequest {
   user_code: string
-  client_name?: string
-  scopes?: Scope[]
+  client_name: string
+  ip: string
+  device: string
+  /** The device that asked and this browser come from the same address. */
+  same_network: boolean
+  created_at: string
+  expires_at: string
 }
 
 export interface Window {
@@ -364,6 +386,9 @@ export class Client implements LogSource {
     return (await this.json<Items<T>>(path, o)).items ?? []
   }
 
+  /** A public text file, like a page of the docs. */
+  text = (path: string, signal?: AbortSignal) => this.send(path, { signal }).then((r) => r.text())
+
   // Sign in and account
   signup = (b: { email: string; password: string; name: string }) => this.json<{ status: string }>('/v1/auth/signup', { body: b })
   verifyEmail = (b: { email: string; code: string }) => this.json<SessionResult>('/v1/auth/verify-email', { body: b })
@@ -403,6 +428,8 @@ export class Client implements LogSource {
   oauthRequest = (id: string, signal?: AbortSignal) => this.json<OAuthRequest>(`/v1/oauth/requests/${enc(id)}`, { signal })
   answerOauth = (id: string, b: { approve: boolean; scopes: Scope[] }) => this.json<{ redirect_to: string }>(`/v1/oauth/requests/${enc(id)}`, { body: b })
   device = (code: string, signal?: AbortSignal) => this.json<DeviceRequest>(`/v1/oauth/device/${enc(code)}`, { signal })
+  grants = (signal?: AbortSignal) => this.items<Grant>('/v1/oauth/grants', { signal })
+  revokeGrant = (id: string) => this.json<void>(`/v1/oauth/grants/${enc(id)}`, { method: 'DELETE' })
   answerDevice = (code: string, approve: boolean) => this.json<unknown>(`/v1/oauth/device/${enc(code)}`, { body: { approve } })
 
   // Logs

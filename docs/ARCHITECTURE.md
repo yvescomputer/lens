@@ -85,8 +85,8 @@ Lists: `{"items":[...]}`. Times are RFC 3339 UTC; request times also accept rela
 | `DELETE /v1/me` | `{password,code?}` deletes the account and orgs it solely owns |
 | `PATCH /v1/orgs/{id}` | `{name}` |
 | `GET /v1/members`, `PATCH/DELETE /v1/members/{user_id}` | `{user_id,email,name,role,two_factor}`; patch `{role}` |
-| `GET/POST /v1/invites`, `DELETE /v1/invites/{id}`, `POST /v1/invites/accept` | `{email,role}`; accept `{token}` |
-| `GET/POST /v1/tokens`, `DELETE /v1/tokens/{id}` | create `{name,scopes,datasets?,expires_in_days?}` -> `{token,...}` once; items `{id,name,prefix,scopes,datasets,created_at,last_used_at,expires_at,created_by}` |
+| `GET/POST /v1/invites`, `DELETE /v1/invites/{id}`, `POST /v1/invites/accept` | `{email,role}`; accept `{token}` -> `{org:{id,name,role}}` |
+| `GET/POST /v1/tokens`, `DELETE /v1/tokens/{id}` | create `{name,scopes,datasets?,expires_in_days?}` -> `{token,...}` once; items `{id,name,prefix,scopes,datasets,created_at,last_used_at,expires_at,created_by}` (`created_by` = email) |
 | `GET /v1/audit?limit&before` | items `{id,time,actor,actor_kind,action,target,ip,meta}` |
 
 Session result: `{status:"ok",user,orgs,session_token?}`. `client` is `web` (default, sets the cookie) or `ios`/`cli` (returns `session_token`).
@@ -94,9 +94,14 @@ Session result: `{status:"ok",user,orgs,session_token?}`. `client` is `web` (def
 OAuth 2.1 for MCP clients: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`,
 `POST /oauth/register` (dynamic registration), `GET /oauth/authorize` (redirects to the SPA consent page
 `/oauth/consent?request=<id>`), `GET /v1/oauth/requests/{id}`, `POST /v1/oauth/requests/{id}` `{approve,scopes}` ->
-`{redirect_to}`, `POST /oauth/token` (code + PKCE S256, refresh rotation with reuse detection), `POST /oauth/revoke`.
+`{redirect_to}`; the GET answers `{client_id,client_name,redirect_uri,redirect_host,scopes,org_id,expires_at}` (scopes already cut to the role; show `redirect_host`),
+`GET /v1/oauth/grants`, `DELETE /v1/oauth/grants/{id}` (connected apps: `{id,client_name,redirect_host,scopes,created_at,last_used_at,created_by}`), `POST /oauth/token` (code + PKCE S256, refresh rotation with reuse detection), `POST /oauth/revoke`.
 Device login for the CLI: `POST /oauth/device` -> `{device_code,user_code,verification_uri,verification_uri_complete,interval,expires_in}`,
-SPA page `/device`, `GET/POST /v1/oauth/device/{user_code}`, then `/oauth/token` with the device grant.
+SPA page `/device?code=`, `GET /v1/oauth/device/{user_code}` -> `{user_code,client_name,ip,device,same_network,created_at,expires_at}`, `POST` `{approve}`, then
+`/oauth/token` with the device grant, whose `access_token` is a native session. Only `client_id=lens-cli` may use it.
+`/oauth/token`, `/oauth/register`, `/oauth/revoke` and `/oauth/device` answer errors as RFC 6749 does: `{"error":"code","error_description"}`.
+
+Mails link to these SPA pages: `/login`, `/verify?email=&code=`, `/forgot`, `/reset?token=`, `/invite?token=`, `/app/settings/security` (sessions), `/app/settings/tokens` (tokens and connected apps).
 
 ### Data (`internal/api`)
 
@@ -106,7 +111,7 @@ SPA page `/device`, `GET/POST /v1/oauth/device/{user_code}`, then `/oauth/token`
 | `GET /v1/datasets/{name}/fields` | `{items:[core.Field]}` |
 | `POST /v1/ingest/{dataset}` | JSON object, array, or NDJSON; `gzip`/`zstd`; 10 MB compressed, 50 MB raw -> `{ingested,failed,failures:[{index,error}]}`. Unknown dataset: created if the token is not dataset-limited |
 | `POST /v1/datasets/{dataset}/ingest`, `/v1/logs`, `/v1/traces` | Axiom-style path; OTLP JSON or protobuf; dataset from `X-Lens-Dataset` or `X-Axiom-Dataset`, else `default` |
-| `POST /v1/query` | `{query,start?,end?,limit?,format?}` -> `core.QueryResult`; `format:"markdown"` returns a compact table |
+| `POST /v1/query` | `{query,start?,end?,limit?,format?}` -> `core.QueryResult` (`warnings` lists likely mistakes, e.g. unknown fields); `format:"markdown"` returns a compact table |
 | `GET /v1/tail?dataset=&filter=` | SSE, `event: log`, data = Event; heartbeat comment every 15 s |
 | `POST /v1/patterns`, `POST /v1/compare` | `{dataset,filter?,start?,end?,limit?}`, compare also `baseline_start?,baseline_end?` |
 | `GET /v1/datasets/{name}/events/{id}/surrounding?before=20&after=20` | |

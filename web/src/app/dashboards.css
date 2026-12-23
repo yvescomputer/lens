@@ -1,0 +1,131 @@
+.board-page {
+  max-width: 1560px;
+}
+.board-page .page-head {
+  margin-bottom: 18px;
+}
+.title-input {
+  max-width: 340px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.board-hint {
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 88px;
+  gap: 24px;
+}
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--ink);
+}
+.panel-title {
+  flex: none;
+  padding: 8px 0 10px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-title a {
+  text-decoration: none;
+}
+.panel-title a:hover {
+  text-decoration: underline;
+}
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.panel-body:has(.chart) {
+  overflow: visible;
+}
+.panel-body:has(.multiples) {
+  overflow: auto;
+}
+.panel-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px/21px var(--mono);
+}
+.panel-lines li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-tools {
+  display: flex;
+  gap: 6px;
+  padding: 6px 0 0;
+}
+.grip {
+  flex: 1;
+  min-width: 40px;
+  border: 0;
+  background-image: radial-gradient(var(--edge) 1px, transparent 1.4px);
+  background-size: 6px 6px;
+  background-color: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.corner {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.corner::after {
+  content: '';
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 10px;
+  height: 10px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+}
+.editing .panel {
+  outline: 1px dashed var(--edge);
+  outline-offset: 8px;
+  border-top-color: transparent;
+}
+.panel-editor {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 14px;
+}
+.panel-editor .wide {
+  grid-column: 1 / -1;
+}
+.preview {
+  min-height: 280px;
+}
+@media (max-width: 760px) {
+  .board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 30px;
+  }
+  .panel-editor {
+    grid-template-columns: 1fr;
+  }
+}

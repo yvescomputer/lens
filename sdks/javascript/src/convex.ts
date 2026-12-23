@@ -44,11 +44,12 @@ export function convexLens(options: ConvexOptions = {}): ConvexLens {
   const print = (level: LensOptions = {}) => client({ token: '', console: 'json', ...level })
 
   return {
+    // The span gives every function a duration and an outcome.
     action: (name, handler) => async (ctx, args) => {
       const c = client()
       const log = logger(c, name, 'action')
       try {
-        return await timed(log, name, () => handler(withLog(ctx, log), args))
+        return await log.span(name, async (span) => handler(withLog(ctx, span.log), args))
       } finally {
         await c.flush()
       }
@@ -59,7 +60,7 @@ export function convexLens(options: ConvexOptions = {}): ConvexLens {
       const log = logger(c, name, 'mutation')
       let result
       try {
-        result = await timed(log, name, () => handler(withLog(ctx, log), args))
+        result = await log.span(name, async (span) => handler(withLog(ctx, span.log), args))
       } catch (err) {
         c.evacuate((body) => (console.log(body), true), MAX_MUTATION_BYTES)
         throw err
@@ -77,11 +78,6 @@ export function convexLens(options: ConvexOptions = {}): ConvexLens {
       return null
     },
   }
-}
-
-/** Records one span event for the call, so every function has a duration and an outcome. */
-async function timed<R>(log: Lens, name: string, fn: () => R | Promise<R>): Promise<R> {
-  return log.span(name, async () => fn())
 }
 
 function withLog<C extends object>(ctx: C, log: Lens): WithLog<C> {

@@ -155,7 +155,9 @@ export function TimeChart({ model, kind, height = 220, names = model.series.map(
                 const size = y(s.from[i]!) - y(to)
                 if (to === s.from[i]) return null
                 const gap = s.from[i]! > 0 && size > 4 ? 1.5 : 0
-                return <rect key={i} x={x(times[i]!) + (slot - bar) / 2} width={bar} y={y(to)} height={Math.max(1, size - gap)} />
+                const from = x(times[i]!) + (slot - bar) / 2
+                // The newest bucket usually reaches past the end of the range.
+                return <rect key={i} x={from} width={Math.max(0, Math.min(bar, left + w - from))} y={y(to)} height={Math.max(1, size - gap)} />
               })}
             </g>
           ))}

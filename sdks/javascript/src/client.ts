@@ -1,5 +1,5 @@
 import { Encoder, type Fields, MAX_EVENT, isError, newId, serialise, text } from './encode.js'
-import { env, gzip, hookProcess, isBrowser, otelSpan, requestContext, shared, warn } from './runtime.js'
+import { byteLength, env, gzip, hookProcess, isBrowser, later, otelSpan, type Remains, requestContext, shared, untraced, warn } from './runtime.js'
 import { version } from './version.js'
 
 export type Level = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'
@@ -68,6 +68,8 @@ interface Item {
 const REQUEST_TIMEOUT = 10_000
 const MAX_TRIES = 5
 const MAX_WAIT = 60_000
+/** Browsers allow 64 KB of keepalive bodies in flight per page. */
+export const MAX_KEEPALIVE = 60_000
 
 const positive = (n: number | undefined, fallback: number) => (typeof n === 'number' && n > 0 ? n : fallback)
 
@@ -106,8 +108,10 @@ export class Client {
   private target = 0
   /** `removed` when the running batch was taken, so waiters know if it holds their events. */
   private inflight: number | undefined
+  private sending: string[] = []
   private waiters: { target: number; resolve: () => void }[] = []
-  private held = new WeakSet<object>()
+  /** Requests kept alive by waitUntil, with the last event each of them recorded. */
+  private readonly held = new WeakMap<object, { last: number }>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private pumping = false
   private closing: Promise<void> | undefined
@@ -186,7 +190,13 @@ export class Client {
     if (bound) Object.assign(event, bound.encoded(this.encoder))
     if (isError(message)) {
       event.message = text(String(message.message))
-      if (fields === undefined) fields = message
+      if (fields === undefined || fields === null) fields = message
+      else if (typeof fields === 'object' && !isError(fields) && !('error' in fields)) fields = { ...fields, error: message }
+    } else if (typeof message === 'object' && message !== null) {
+      // pino's order: fields first, then an optional message.
+      event.message = text(typeof fields === 'string' ? fields : String((message as Fields).message ?? ''))
+      const { message: _message, ...rest } = message as Fields
+      fields = typeof fields === 'object' ? { ...rest, ...fields } : rest
     } else {
       event.message = text(typeof message === 'string' ? message : String(message))
     }
@@ -259,15 +269,31 @@ export class Client {
   /** Serverless hosts freeze after the response. Asks for time until this request's events are out. */
   private hold(): void {
     const ctx = this.waitUntil ? this : requestContext()
-    if (!ctx || this.held.has(ctx)) return
+    if (!ctx) return
+    const open = this.held.get(ctx)
+    if (open) {
+      open.last = this.added
+      return
+    }
     const waitUntil = this.waitUntil ?? (ctx as { waitUntil?: LensOptions['waitUntil'] }).waitUntil
     if (typeof waitUntil !== 'function') return
-    this.held.add(ctx)
+    const entry = { last: this.added }
+    this.held.set(ctx, entry)
     try {
-      waitUntil.call(ctx, deadline(this.settled(this.added), this.interval + this.closeTimeout))
+      waitUntil.call(ctx, this.cover(ctx, entry))
     } catch {
       // Called outside a request: the timer still covers it.
+      this.held.delete(ctx)
     }
+  }
+
+  private async cover(ctx: object, entry: { last: number }): Promise<void> {
+    let target: number
+    do {
+      target = entry.last
+      await deadline(this.settled(target), this.interval + this.closeTimeout)
+    } while (entry.last > target)
+    this.held.delete(ctx)
   }
 
   private wake(): void {
@@ -281,9 +307,9 @@ export class Client {
   private async pump(): Promise<void> {
     while (this.pending && (this.pending >= this.maxBatch || this.bytes >= MAX_EVENT || this.removed < this.target)) {
       this.inflight = this.removed
-      await this.send(this.take())
+      await this.send((this.sending = this.take()))
       this.inflight = undefined
-      this.held = new WeakSet()
+      this.sending = []
       this.release()
     }
     this.pumping = false
@@ -336,6 +362,7 @@ export class Client {
     this.closing ??= (async () => {
       await this.flush(timeoutMs)
       this.closed = true
+      if (this.sends && this.unsent) this.giveUp(this.unsent)
       clearTimeout(this.timer)
       this.stopped = true
       for (const cancel of this.cancel) cancel()
@@ -345,22 +372,28 @@ export class Client {
     return this.closing
   }
 
-  /** Hands everything queued to `send` without awaiting. For pages that are being closed. */
-  evacuate(send: (body: string, url: string, headers: Record<string, string>) => boolean, maxBytes: number): void {
-    let lines: string[] = []
-    let size = 0
-    while (this.pending) {
-      const item = this.shift()
-      if (lines.length && size + item.size + 1 > maxBytes) {
-        if (!send(lines.join('\n'), this.url, this.headers)) this.lost += lines.length
-        lines = []
-        size = 0
+  /** Hands queued events to `send` in chunks, without awaiting. For pages that are being closed and for Convex mutations. */
+  evacuate(send: (body: string, url: string, headers: Record<string, string>) => boolean, maxBytes: number, maxChunks = Infinity): void {
+    for (let i = 0; i < maxChunks && this.pending; i++) {
+      const lines: string[] = []
+      let size = 0
+      while (this.pending && size + this.queue[this.head]!.size <= maxBytes) {
+        const item = this.shift()
+        lines.push(item.line)
+        size += item.size + 1
       }
-      lines.push(item.line)
-      size += item.size + 1
+      if (!lines.length) break
+      if (!send(lines.join('\n'), this.url, this.headers)) this.lost += lines.length
     }
-    if (lines.length && !send(lines.join('\n'), this.url, this.headers)) this.lost += lines.length
     this.release()
+  }
+
+  /** What a dying process still has to send. A batch in flight is included: it keeps its ids. */
+  remains(): Remains | undefined {
+    if (this.fetch || !this.sends) return undefined
+    const bodies = this.sending.length ? [this.sending.join('\n')] : []
+    while (this.pending) bodies.push(this.take().join('\n'))
+    return { url: this.url, headers: { ...this.headers, 'Content-Encoding': 'gzip' }, bodies }
   }
 
   private async send(lines: string[]): Promise<void> {
@@ -383,6 +416,10 @@ export class Client {
       await this.sleep(outcome ?? backoff)
     }
     this.lost += lost + count
+    this.giveUp(count)
+  }
+
+  private giveUp(count: number): void {
     this.warnOnce('unreachable', `could not deliver ${count} events to ${this.url}. They were dropped.`)
   }
 
@@ -391,10 +428,21 @@ export class Client {
     const request = new AbortController()
     const cancel = () => request.abort()
     this.cancel.add(cancel)
-    const timer = setTimeout(cancel, REQUEST_TIMEOUT)
+    const timer = later(cancel, REQUEST_TIMEOUT)
     try {
       const send = this.fetch ?? originalFetch()
-      const res = await send(this.url, { method: 'POST', headers, body, signal: request.signal, redirect: 'manual' })
+      const init: RequestInit & { opentelemetry: object } = {
+        method: 'POST',
+        headers,
+        body,
+        signal: request.signal,
+        redirect: 'manual',
+        // For @vercel/otel, which does not look at the suppressed context.
+        opentelemetry: { ignore: true },
+      }
+      // Lets a small batch survive the page that sent it.
+      if (isBrowser && (typeof body === 'string' ? byteLength(body) : body.length) <= MAX_KEEPALIVE) init.keepalive = true
+      const res = await untraced(() => send(this.url, init))
       const reply = await res.text().catch(() => '')
       if (res.ok) {
         this.checkReply(reply)
@@ -443,7 +491,8 @@ export class Client {
         this.cancel.delete(end)
         resolve()
       }
-      const timer = setTimeout(end, ms)
+      const timer = later(end, ms)
+      if (!timer) return resolve()
       this.cancel.add(end)
       // Waiting for a retry must not keep a finished script alive, unless someone awaits flush().
       if (!this.manual) {
@@ -508,7 +557,7 @@ function unref(timer: unknown): void {
 
 function deadline(work: Promise<void>, ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
+    const timer = later(resolve, ms)
     void work.finally(() => {
       clearTimeout(timer)
       resolve()

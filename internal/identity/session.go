@@ -102,12 +102,10 @@ func errUnauthorized(message string) error {
 // bearer token counts, so a request never falls back to a more powerful credential.
 func (s *Service) Authenticate(r *http.Request) (*core.Principal, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
-		scheme, token, _ := strings.Cut(h, " ")
-		token = strings.TrimSpace(token)
-		if !strings.EqualFold(scheme, "Bearer") || token == "" {
-			return nil, errUnauthorized("The Authorization header is not a bearer token.")
-		}
+		token := bearer(h)
 		switch {
+		case token == "":
+			return nil, errUnauthorized("The Authorization header is not a bearer token.")
 		case strings.HasPrefix(token, prefixAPIToken):
 			return s.authAPIToken(r, token)
 		case strings.HasPrefix(token, prefixAccess):
@@ -128,11 +126,20 @@ func (s *Service) Authenticate(r *http.Request) (*core.Principal, error) {
 	return a.Principal, nil
 }
 
+// bearer returns the token of an Authorization header, or "" when it holds something else.
+func bearer(header string) string {
+	scheme, token, _ := strings.Cut(header, " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
 // requireSession is Authenticate for account routes.
 func (s *Service) requireSession(r *http.Request) (*actor, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
-		if token, ok := strings.CutPrefix(h, "Bearer "+prefixSession); ok {
-			return s.authSession(r, prefixSession+strings.TrimSpace(token), false)
+		if token := bearer(h); strings.HasPrefix(token, prefixSession) {
+			return s.authSession(r, token, false)
 		}
 		if _, err := s.Authenticate(r); err != nil {
 			return nil, err
@@ -365,7 +372,7 @@ func (s *Service) mailNewSignIn(ctx context.Context, u *user, client, ip, userAg
 			"IP address: " + ip,
 			"If this was you, there is nothing to do. If not, change your password now. That ends all other sessions.",
 		},
-		Button: "Review sessions", URL: s.cfg.Origin + "/settings/account",
+		Button: "Review sessions", URL: s.cfg.Origin + "/app/settings/security",
 	})
 }
 
@@ -415,14 +422,14 @@ func (s *Service) orgsOf(ctx context.Context, userID string) ([]orgJSON, error) 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) error {
 	token := ""
 	if h := r.Header.Get("Authorization"); h != "" {
-		_, token, _ = strings.Cut(h, " ")
+		token = bearer(h)
 	} else if token = cookieValue(r, sessionCookie); token != "" {
 		if err := s.checkOrigin(r); err != nil {
 			return err
 		}
 		setCookie(w, sessionCookie, "", 0)
 	}
-	if token = strings.TrimSpace(token); token != "" {
+	if token != "" {
 		u, err := findUser(r.Context(), s.db, `u.id=(SELECT user_id FROM sessions WHERE hash=?)`, hashSecret(token))
 		if err != nil {
 			return err
@@ -476,7 +483,7 @@ func (s *Service) deleteSession(w http.ResponseWriter, r *http.Request, a *actor
 	if id == a.session.id && a.session.client == clientWeb {
 		setCookie(w, sessionCookie, "", 0)
 	}
-	s.auditUser(r.Context(), a.user, s.ClientIP(r), "session.revoked", id, nil)
+	s.auditUser(r.Context(), a.user, s.ClientIP(r), "session.revoke", id, nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

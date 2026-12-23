@@ -1,0 +1,53 @@
+---
+title: Limits
+description: Quotas, sizes and rates, and what happens when you reach them.
+order: 510
+section: Reference
+---
+## Free quota
+
+These apply to each organisation on lens.yves.computer. On your own server they are [settings](/docs/self-hosting).
+
+| | Limit |
+|---|---|
+| Ingest | 5 GB per calendar month (UTC), counted uncompressed |
+| Retention | up to 30 days |
+| Datasets | 20 |
+
+When the ingest quota is used up, new events are refused with status 403 and the code `quota_exceeded` until the first of the next month. Searching keeps working. `GET /v1/usage`, the overview tool and **Settings, Usage** show where you stand.
+
+There is no paid plan. If you need more, run your own server.
+
+## Requests
+
+| | Limit |
+|---|---|
+| Ingest body | 10 MB compressed, 50 MB uncompressed, 100,000 events |
+| One event | 1 MB, 10 levels of nesting |
+| One text value | 64 KB, then cut and marked |
+| Requests per token or session | 200 per second, bursts of 1,000 |
+| Requests per IP address | 200 per second, bursts of 1,000 |
+| Queries per token or session | 10 per second, bursts of 100 |
+| Queries running at once | 8 per organisation, more wait up to 15 seconds |
+| Open tails | 30 per organisation |
+
+Above a rate, Lens answers 429 with `Retry-After`.
+
+## Queries
+
+| | Limit |
+|---|---|
+| Rows in a result | 1,000 by default, 50,000 with `limit` |
+| Query text | 32 KB, 50 operators |
+| Running time | 30 seconds |
+| Events in one trace | 5,000 |
+
+## Things you can create
+
+| | Limit |
+|---|---|
+| Monitors | 100 per organisation, up to 10 addresses each |
+| Dashboards | 200 per organisation, 50 panels each |
+| Saved queries | 1,000 per organisation |
+| API tokens | 200 per organisation |
+| Monitor mails | 60 per hour and organisation |

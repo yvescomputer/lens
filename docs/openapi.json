@@ -1,0 +1,6841 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Lens API",
+  "version": "1",
+  "summary": "Store, search and watch logs.",
+  "description": "Success is the bare object, lists are {\"items\":[...]}, errors are {\"error\":{code,message,hint}}. Times are RFC 3339 in UTC. Every answer has X-Request-Id. Sessions act for the user's first organisation unless X-Lens-Org names another one.",
+  "license": {
+   "name": "MIT",
+   "identifier": "MIT"
+  }
+ },
+ "servers": [
+  {
+   "url": "https://lens.yves.computer"
+  }
+ ],
+ "tags": [
+  {
+   "name": "Ingest"
+  },
+  {
+   "name": "Query"
+  },
+  {
+   "name": "Datasets"
+  },
+  {
+   "name": "Saved queries"
+  },
+  {
+   "name": "Dashboards"
+  },
+  {
+   "name": "Monitors"
+  },
+  {
+   "name": "Usage"
+  },
+  {
+   "name": "Tokens"
+  },
+  {
+   "name": "Account"
+  },
+  {
+   "name": "Organisation"
+  },
+  {
+   "name": "OAuth"
+  },
+  {
+   "name": "Server"
+  }
+ ],
+ "paths": {
+  "/v1/ingest/{dataset}": {
+   "post": {
+    "operationId": "ingest",
+    "tags": [
+     "Ingest"
+    ],
+    "summary": "Send events",
+    "description": "Needs the scope ingest. Known keys (_time, level, message, service, trace_id, span_id and their usual aliases) become fields, the rest is kept as it is. At most 10 MB compressed, 50 MB raw and 1 MB per event. A dataset that does not exist is created, unless the token is limited to certain datasets. Any origin may call this without cookies.",
+    "parameters": [
+     {
+      "name": "dataset",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     },
+     {
+      "name": "Content-Encoding",
+      "in": "header",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "gzip",
+        "zstd"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "oneOf": [
+         {
+          "type": "object",
+          "additionalProperties": true,
+          "examples": [
+           {
+            "level": "error",
+            "message": "payment failed",
+            "service": "api",
+            "http": {
+             "status": 502
+            }
+           }
+          ]
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": true,
+           "examples": [
+            {
+             "level": "error",
+             "message": "payment failed",
+             "service": "api",
+             "http": {
+              "status": 502
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "application/x-ndjson": {
+       "schema": {
+        "type": "string",
+        "description": "One JSON object per line."
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestResult"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The body is too large.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "Unknown Content-Encoding.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "507": {
+      "description": "The server has reached its storage limit.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/datasets/{dataset}/ingest": {
+   "post": {
+    "operationId": "ingestAxiom",
+    "tags": [
+     "Ingest"
+    ],
+    "summary": "Send events on the path Axiom clients use",
+    "description": "Needs the scope ingest.",
+    "parameters": [
+     {
+      "name": "dataset",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     },
+     {
+      "name": "Content-Encoding",
+      "in": "header",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "gzip",
+        "zstd"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "oneOf": [
+         {
+          "type": "object",
+          "additionalProperties": true,
+          "examples": [
+           {
+            "level": "error",
+            "message": "payment failed",
+            "service": "api",
+            "http": {
+             "status": 502
+            }
+           }
+          ]
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": true,
+           "examples": [
+            {
+             "level": "error",
+             "message": "payment failed",
+             "service": "api",
+             "http": {
+              "status": 502
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "application/x-ndjson": {
+       "schema": {
+        "type": "string",
+        "description": "One JSON object per line."
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestResult"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "The body is too large.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "415": {
+      "description": "Unknown Content-Encoding.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "507": {
+      "description": "The server has reached its storage limit.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/logs": {
+   "post": {
+    "operationId": "otlpLogs",
+    "tags": [
+     "Ingest"
+    ],
+    "summary": "OpenTelemetry logs over HTTP",
+    "description": "Needs the scope ingest.",
+    "parameters": [
+     {
+      "name": "X-Lens-Dataset",
+      "in": "header",
+      "description": "Dataset name. X-Axiom-Dataset works too.",
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+       "default": "default"
+      }
+     },
+     {
+      "name": "Content-Encoding",
+      "in": "header",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "gzip",
+        "zstd"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "OTLP JSON ExportLogsServiceRequest"
+       }
+      },
+      "application/x-protobuf": {
+       "schema": {
+        "type": "string",
+        "description": "ExportLogsServiceRequest",
+        "contentEncoding": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer uses the format of the request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtlpPartialSuccess"
+        }
+       },
+       "application/x-protobuf": {
+        "schema": {
+         "type": "string",
+         "contentEncoding": "binary"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "A google.rpc.Status, in the format of the request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtlpStatus"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/traces": {
+   "post": {
+    "operationId": "otlpTraces",
+    "tags": [
+     "Ingest"
+    ],
+    "summary": "OpenTelemetry traces over HTTP",
+    "description": "Needs the scope ingest.",
+    "parameters": [
+     {
+      "name": "X-Lens-Dataset",
+      "in": "header",
+      "description": "Dataset name. X-Axiom-Dataset works too.",
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+       "default": "default"
+      }
+     },
+     {
+      "name": "Content-Encoding",
+      "in": "header",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "gzip",
+        "zstd"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "OTLP JSON ExportTraceServiceRequest"
+       }
+      },
+      "application/x-protobuf": {
+       "schema": {
+        "type": "string",
+        "description": "ExportTraceServiceRequest",
+        "contentEncoding": "binary"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer uses the format of the request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtlpPartialSuccess"
+        }
+       },
+       "application/x-protobuf": {
+        "schema": {
+         "type": "string",
+         "contentEncoding": "binary"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "A google.rpc.Status, in the format of the request.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtlpStatus"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/datasets": {
+   "get": {
+    "operationId": "listDatasets",
+    "tags": [
+     "Datasets"
+    ],
+    "summary": "List datasets",
+    "description": "Needs the scope query.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Dataset"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createDataset",
+    "tags": [
+     "Datasets"
+    ],
+    "summary": "Create a dataset",
+    "description": "Needs the scope manage.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DatasetInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dataset"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/datasets/{name}": {
+   "get": {
+    "operationId": "getDataset",
+    "tags": [
+     "Datasets"
+    ],
+    "summary": "Get a dataset",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dataset"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "patch": {
+    "operationId": "updateDataset",
+    "tags": [
+     "Datasets"
+    ],
+    "summary": "Change description or retention",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DatasetPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dataset"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "deleteDataset",
+    "tags": [
+     "Datasets"
+    ],
+    "summary": "Delete a dataset and all its events",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     },
+     {
+      "name": "confirm",
+      "in": "query",
+      "description": "The name of the dataset again.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/datasets/{name}/fields": {
+   "get": {
+    "operationId": "listFields",
+    "tags": [
+     "Datasets"
+    ],
+    "summary": "List the fields seen in a dataset",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Field"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/datasets/{name}/events/{id}/surrounding": {
+   "get": {
+    "operationId": "getSurrounding",
+    "tags": [
+     "Query"
+    ],
+    "summary": "Events before and after one event",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 500,
+       "default": 20
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 500,
+       "default": 20
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Event"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/datasets/{name}/traces/{trace_id}": {
+   "get": {
+    "operationId": "getTrace",
+    "tags": [
+     "Query"
+    ],
+    "summary": "All events of one trace in time order",
+    "description": "Needs the scope query. Searches the whole retention window. At most 5000 events.",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Dataset name."
+     },
+     {
+      "name": "trace_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Event"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/query": {
+   "post": {
+    "operationId": "query",
+    "tags": [
+     "Query"
+    ],
+    "summary": "Run an LQL query",
+    "description": "Needs the scope query.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QueryInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QueryResult"
+        }
+       },
+       "text/markdown": {
+        "schema": {
+         "type": "string",
+         "description": "A table, with format markdown."
+        }
+       }
+      }
+     },
+     "408": {
+      "description": "The query ran too long.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/tail": {
+   "get": {
+    "operationId": "tail",
+    "tags": [
+     "Query"
+    ],
+    "summary": "Stream new events",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "dataset",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "required": true
+     },
+     {
+      "name": "filter",
+      "in": "query",
+      "description": "LQL condition, the part after where.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Server-sent events: event log with an Event as data, a comment every 15 seconds, and event end when the caller's access ends.",
+      "content": {
+       "text/event-stream": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/patterns": {
+   "post": {
+    "operationId": "patterns",
+    "tags": [
+     "Query"
+    ],
+    "summary": "Group messages into patterns",
+    "description": "Needs the scope query.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PatternsInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PatternResult"
+        }
+       }
+      }
+     },
+     "408": {
+      "description": "The query ran too long.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/compare": {
+   "post": {
+    "operationId": "compare",
+    "tags": [
+     "Query"
+    ],
+    "summary": "Find what changed against an earlier period",
+    "description": "Needs the scope query.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompareInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareResult"
+        }
+       }
+      }
+     },
+     "408": {
+      "description": "The query ran too long.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/saved": {
+   "get": {
+    "operationId": "listSavedQueries",
+    "tags": [
+     "Saved queries"
+    ],
+    "summary": "List saved queries",
+    "description": "Needs the scope query.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/SavedQuery"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createSavedQuery",
+    "tags": [
+     "Saved queries"
+    ],
+    "summary": "Save a query",
+    "description": "Needs the scope manage.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SavedQueryInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedQuery"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/saved/{id}": {
+   "patch": {
+    "operationId": "updateSavedQuery",
+    "tags": [
+     "Saved queries"
+    ],
+    "summary": "Change a saved query",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SavedQueryPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedQuery"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "deleteSavedQuery",
+    "tags": [
+     "Saved queries"
+    ],
+    "summary": "Delete a saved query",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/dashboards": {
+   "get": {
+    "operationId": "listDashboards",
+    "tags": [
+     "Dashboards"
+    ],
+    "summary": "List dashboards",
+    "description": "Needs the scope query.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Dashboard"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createDashboard",
+    "tags": [
+     "Dashboards"
+    ],
+    "summary": "Create a dashboard",
+    "description": "Needs the scope manage.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DashboardInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dashboard"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/dashboards/{id}": {
+   "get": {
+    "operationId": "getDashboard",
+    "tags": [
+     "Dashboards"
+    ],
+    "summary": "Get a dashboard",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dashboard"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "patch": {
+    "operationId": "updateDashboard",
+    "tags": [
+     "Dashboards"
+    ],
+    "summary": "Change a dashboard",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DashboardPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Dashboard"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "deleteDashboard",
+    "tags": [
+     "Dashboards"
+    ],
+    "summary": "Delete a dashboard",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/monitors": {
+   "get": {
+    "operationId": "listMonitors",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "List monitors",
+    "description": "Needs the scope query.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Monitor"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createMonitor",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "Create a monitor",
+    "description": "Needs the scope manage and query.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MonitorInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Monitor"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/monitors/{id}": {
+   "get": {
+    "operationId": "getMonitor",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "Get a monitor",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Monitor"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "patch": {
+    "operationId": "updateMonitor",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "Change a monitor",
+    "description": "Needs the scope manage and query.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MonitorPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Monitor"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "deleteMonitor",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "Delete a monitor",
+    "description": "Needs the scope manage.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/monitors/{id}/history": {
+   "get": {
+    "operationId": "getMonitorHistory",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "The latest 200 checks, newest first",
+    "description": "Needs the scope query.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/MonitorCheck"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/monitors/{id}/test": {
+   "post": {
+    "operationId": "testMonitor",
+    "tags": [
+     "Monitors"
+    ],
+    "summary": "Run the check now",
+    "description": "Needs the scope query. Changes nothing.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "notify",
+      "in": "query",
+      "description": "true also sends the result to the monitor's channels, marked as a test. This needs manage and query.",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MonitorTest"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The test notification could not be delivered.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/usage": {
+   "get": {
+    "operationId": "getUsage",
+    "tags": [
+     "Usage"
+    ],
+    "summary": "Ingest of this month, storage and limits",
+    "description": "Needs the scope query.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Usage"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "token": []
+     },
+     {
+      "oauth": []
+     },
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/auth/signup": {
+   "post": {
+    "operationId": "signup",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Create an account",
+    "description": "Sends a mail with a code. If the address has an account already, its owner gets a mail instead.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "password": {
+          "type": "string",
+          "minLength": 12
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 80
+         }
+        },
+        "required": [
+         "email",
+         "password"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "The same answer whether or not the address has an account.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "verify_email"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/verify-email": {
+   "post": {
+    "operationId": "verifyEmail",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Confirm the address and sign in",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "code": {
+          "type": "string",
+          "description": "6 digits, valid for 15 minutes."
+         },
+         "client": {
+          "type": "string",
+          "description": "web sets a cookie. ios and cli get session_token in the answer.",
+          "enum": [
+           "web",
+           "ios",
+           "cli"
+          ],
+          "default": "web"
+         }
+        },
+        "required": [
+         "email",
+         "code"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Session"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/verify-email/resend": {
+   "post": {
+    "operationId": "resendCode",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Send a new code",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         }
+        },
+        "required": [
+         "email"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "The same answer whether or not the address has an account.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "verify_email"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/login": {
+   "post": {
+    "operationId": "login",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Sign in",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "password": {
+          "type": "string"
+         },
+         "client": {
+          "type": "string",
+          "description": "web sets a cookie. ios and cli get session_token in the answer.",
+          "enum": [
+           "web",
+           "ios",
+           "cli"
+          ],
+          "default": "web"
+         }
+        },
+        "required": [
+         "email",
+         "password"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Session"
+          },
+          {
+           "$ref": "#/components/schemas/TwoFactorRequired"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/login/2fa": {
+   "post": {
+    "operationId": "loginTwoFactor",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Finish a sign-in with a second factor",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "challenge": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string",
+          "description": "Code of the authenticator app, or a recovery code."
+         },
+         "client": {
+          "type": "string",
+          "description": "web sets a cookie. ios and cli get session_token in the answer.",
+          "enum": [
+           "web",
+           "ios",
+           "cli"
+          ],
+          "default": "web"
+         }
+        },
+        "required": [
+         "challenge",
+         "code"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Session"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/logout": {
+   "post": {
+    "operationId": "logout",
+    "tags": [
+     "Account"
+    ],
+    "summary": "End this session",
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/auth/forgot": {
+   "post": {
+    "operationId": "forgotPassword",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Send a link to choose a new password",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         }
+        },
+        "required": [
+         "email"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "The same answer whether or not the address has an account.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/reset": {
+   "post": {
+    "operationId": "resetPassword",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Set a new password with the token from the mail",
+    "description": "Ends every session. Two-factor stays on.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string"
+         },
+         "password": {
+          "type": "string",
+          "minLength": 12
+         }
+        },
+        "required": [
+         "token",
+         "password"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/me": {
+   "get": {
+    "operationId": "getMe",
+    "tags": [
+     "Account"
+    ],
+    "summary": "The signed-in user and their organisations",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "patch": {
+    "operationId": "updateMe",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Change your name",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "maxLength": 80
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "deleteMe",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Delete the account and the organisations only you own",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string",
+          "description": "Needed when two-factor is on."
+         }
+        },
+        "required": [
+         "password"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/password": {
+   "post": {
+    "operationId": "changePassword",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Change the password",
+    "description": "Ends your other sessions.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "current": {
+          "type": "string"
+         },
+         "new": {
+          "type": "string",
+          "minLength": 12
+         }
+        },
+        "required": [
+         "current",
+         "new"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/2fa/setup": {
+   "post": {
+    "operationId": "setupTwoFactor",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Start two-factor setup",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "password"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "secret": {
+           "type": "string",
+           "description": "Base32"
+          },
+          "otpauth_uri": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "secret",
+          "otpauth_uri"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/2fa/enable": {
+   "post": {
+    "operationId": "enableTwoFactor",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Confirm two-factor setup",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "code"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecoveryCodes"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/2fa/disable": {
+   "post": {
+    "operationId": "disableTwoFactor",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Turn two-factor off",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string",
+          "description": "Code of the authenticator app, or a recovery code."
+         }
+        },
+        "required": [
+         "password",
+         "code"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/2fa/recovery-codes": {
+   "post": {
+    "operationId": "newRecoveryCodes",
+    "tags": [
+     "Account"
+    ],
+    "summary": "Replace the recovery codes",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string",
+          "description": "Code of the authenticator app, or a recovery code."
+         }
+        },
+        "required": [
+         "password",
+         "code"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecoveryCodes"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/sessions": {
+   "get": {
+    "operationId": "listSessions",
+    "tags": [
+     "Account"
+    ],
+    "summary": "List your sessions",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/SessionInfo"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/me/sessions/{id}": {
+   "delete": {
+    "operationId": "deleteSession",
+    "tags": [
+     "Account"
+    ],
+    "summary": "End a session",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/orgs/{id}": {
+   "patch": {
+    "operationId": "updateOrg",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Rename an organisation",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "maxLength": 80
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Org"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/members": {
+   "get": {
+    "operationId": "listMembers",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "List members",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Member"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/members/{user_id}": {
+   "patch": {
+    "operationId": "updateMember",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Change a member's role",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "role": {
+          "type": "string",
+          "enum": [
+           "owner",
+           "admin",
+           "member"
+          ]
+         }
+        },
+        "required": [
+         "role"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Member"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "deleteMember",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Remove a member, or leave",
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/invites": {
+   "get": {
+    "operationId": "listInvites",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "List open invites",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Invite"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createInvite",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Invite someone by mail",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "owner",
+           "admin",
+           "member"
+          ],
+          "default": "member"
+         }
+        },
+        "required": [
+         "email"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Invite"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/invites/{id}": {
+   "delete": {
+    "operationId": "deleteInvite",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Withdraw an invite",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/invites/accept": {
+   "post": {
+    "operationId": "acceptInvite",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Accept an invite",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "token"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "org": {
+           "$ref": "#/components/schemas/Org"
+          }
+         },
+         "required": [
+          "org"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/tokens": {
+   "get": {
+    "operationId": "listTokens",
+    "tags": [
+     "Tokens"
+    ],
+    "summary": "List API tokens",
+    "description": "Members see their own, owners and admins see all.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Token"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "createToken",
+    "tags": [
+     "Tokens"
+    ],
+    "summary": "Create an API token",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NewToken"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/tokens/{id}": {
+   "delete": {
+    "operationId": "deleteToken",
+    "tags": [
+     "Tokens"
+    ],
+    "summary": "Revoke an API token",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/audit": {
+   "get": {
+    "operationId": "listAudit",
+    "tags": [
+     "Organisation"
+    ],
+    "summary": "Read the audit log, newest first",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 50
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "description": "The id of the last entry seen, or an RFC 3339 time.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/AuditEntry"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/.well-known/oauth-protected-resource": {
+   "get": {
+    "operationId": "oauthResource",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Protected resource metadata (RFC 9728)",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/.well-known/oauth-authorization-server": {
+   "get": {
+    "operationId": "oauthServer",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Authorization server metadata (RFC 8414)",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/oauth/register": {
+   "post": {
+    "operationId": "oauthRegister",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Register a client (RFC 7591)",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "client_name": {
+          "type": "string"
+         },
+         "redirect_uris": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "format": "uri"
+          }
+         }
+        },
+        "required": [
+         "redirect_uris"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "client_id": {
+           "type": "string"
+          },
+          "redirect_uris": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "client_id",
+          "redirect_uris"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "An OAuth error, RFC 6749 section 5.2.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "error_description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/oauth/authorize": {
+   "get": {
+    "operationId": "oauthAuthorize",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Ask the user for access",
+    "parameters": [
+     {
+      "name": "response_type",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "const": "code"
+      },
+      "required": true
+     },
+     {
+      "name": "client_id",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "redirect_uri",
+      "in": "query",
+      "description": "Exactly as registered. Loopback addresses may use any port.",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "code_challenge",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string"
+      },
+      "required": true
+     },
+     {
+      "name": "code_challenge_method",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string",
+       "const": "S256"
+      },
+      "required": true
+     },
+     {
+      "name": "scope",
+      "in": "query",
+      "description": "Space separated: ingest, query, manage.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "resource",
+      "in": "query",
+      "description": "",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "302": {
+      "description": "To the consent page, or back to the client with an error."
+     },
+     "400": {
+      "description": "An OAuth error, RFC 6749 section 5.2.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "error_description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/oauth/token": {
+   "post": {
+    "operationId": "oauthToken",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Exchange a code, refresh token or device code",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "grant_type": {
+          "type": "string",
+          "enum": [
+           "authorization_code",
+           "refresh_token",
+           "urn:ietf:params:oauth:grant-type:device_code"
+          ]
+         },
+         "code": {
+          "type": "string"
+         },
+         "redirect_uri": {
+          "type": "string"
+         },
+         "client_id": {
+          "type": "string"
+         },
+         "code_verifier": {
+          "type": "string"
+         },
+         "refresh_token": {
+          "type": "string"
+         },
+         "device_code": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "grant_type",
+         "client_id"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "access_token": {
+           "type": "string"
+          },
+          "token_type": {
+           "type": "string",
+           "const": "Bearer"
+          },
+          "expires_in": {
+           "type": "integer"
+          },
+          "refresh_token": {
+           "type": "string"
+          },
+          "scope": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "access_token",
+          "token_type"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "An OAuth error, RFC 6749 section 5.2.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "error_description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/oauth/revoke": {
+   "post": {
+    "operationId": "oauthRevoke",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Revoke a token (RFC 7009)",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "token"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done, also when the token is unknown."
+     }
+    },
+    "security": []
+   }
+  },
+  "/oauth/device": {
+   "post": {
+    "operationId": "deviceStart",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Start a device login (RFC 8628)",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "device_code": {
+           "type": "string"
+          },
+          "user_code": {
+           "type": "string"
+          },
+          "verification_uri": {
+           "type": "string"
+          },
+          "verification_uri_complete": {
+           "type": "string"
+          },
+          "interval": {
+           "type": "integer"
+          },
+          "expires_in": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "interval",
+          "expires_in"
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     },
+     "400": {
+      "description": "An OAuth error, RFC 6749 section 5.2.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "error_description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "client_id": {
+          "type": "string",
+          "const": "lens-cli"
+         }
+        },
+        "required": [
+         "client_id"
+        ]
+       }
+      }
+     }
+    },
+    "description": "Only for the Lens CLI. Poll /oauth/token with the device code."
+   }
+  },
+  "/v1/oauth/requests/{id}": {
+   "get": {
+    "operationId": "getOAuthRequest",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "What an app asks for, shown on the consent page",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "client_id": {
+           "type": "string"
+          },
+          "client_name": {
+           "type": "string"
+          },
+          "redirect_uri": {
+           "type": "string"
+          },
+          "redirect_host": {
+           "type": "string"
+          },
+          "scopes": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "enum": [
+             "ingest",
+             "query",
+             "manage"
+            ]
+           }
+          },
+          "org_id": {
+           "type": "string"
+          },
+          "expires_at": {
+           "type": "string",
+           "format": "date-time"
+          }
+         },
+         "required": [
+          "client_id",
+          "client_name",
+          "redirect_uri",
+          "redirect_host",
+          "scopes",
+          "org_id",
+          "expires_at"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "answerOAuthRequest",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Approve or refuse an app",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "approve": {
+          "type": "boolean"
+         },
+         "scopes": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "ingest",
+            "query",
+            "manage"
+           ]
+          },
+          "description": "Needed to approve. A subset of what the app asked for."
+         }
+        },
+        "required": [
+         "approve"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "redirect_to": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "redirect_to"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/oauth/grants": {
+   "get": {
+    "operationId": "listApps",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "List connected apps",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/App"
+           }
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/oauth/grants/{id}": {
+   "delete": {
+    "operationId": "disconnectApp",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Disconnect an app",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Done."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/v1/oauth/device/{user_code}": {
+   "get": {
+    "operationId": "getDevice",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Which device asks to sign in",
+    "parameters": [
+     {
+      "name": "user_code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Code shown by the CLI, like ABCD-EFGH."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "user_code": {
+           "type": "string"
+          },
+          "client_name": {
+           "type": "string"
+          },
+          "ip": {
+           "type": "string"
+          },
+          "device": {
+           "type": "string"
+          },
+          "same_network": {
+           "type": "boolean",
+           "description": "The device has the same address as you."
+          },
+          "created_at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "expires_at": {
+           "type": "string",
+           "format": "date-time"
+          }
+         },
+         "required": [
+          "user_code",
+          "client_name",
+          "ip",
+          "device",
+          "same_network",
+          "created_at",
+          "expires_at"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   },
+   "post": {
+    "operationId": "answerDevice",
+    "tags": [
+     "OAuth"
+    ],
+    "summary": "Approve or refuse a device",
+    "parameters": [
+     {
+      "name": "user_code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Code shown by the CLI, like ABCD-EFGH."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "approve": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "approve"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    },
+    "security": [
+     {
+      "session": []
+     },
+     {
+      "cookie": []
+     }
+    ]
+   }
+  },
+  "/healthz": {
+   "get": {
+    "operationId": "health",
+    "tags": [
+     "Server"
+    ],
+    "summary": "Is the server able to store events?",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "No.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "unavailable"
+          }
+         },
+         "required": [
+          "status"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "token": {
+    "type": "http",
+    "scheme": "bearer",
+    "bearerFormat": "lens_...",
+    "description": "API token. Scopes: ingest, query, manage."
+   },
+   "oauth": {
+    "type": "oauth2",
+    "description": "For MCP clients, with dynamic registration and PKCE.",
+    "flows": {
+     "authorizationCode": {
+      "authorizationUrl": "https://lens.yves.computer/oauth/authorize",
+      "tokenUrl": "https://lens.yves.computer/oauth/token",
+      "scopes": {
+       "ingest": "Send events",
+       "query": "Read events, monitors and dashboards",
+       "manage": "Change datasets, monitors, dashboards and saved queries"
+      }
+     }
+    }
+   },
+   "session": {
+    "type": "http",
+    "scheme": "bearer",
+    "bearerFormat": "lenss_...",
+    "description": "Session of the CLI or the iOS app."
+   },
+   "cookie": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "__Host-lens",
+    "description": "Session of the web app. Writes also need an Origin header equal to the server's origin."
+   }
+  },
+  "responses": {
+   "BadRequest": {
+    "description": "The request is not valid. The hint says how to fix it.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "Unauthorized": {
+    "description": "The credentials are missing, wrong or expired.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "Forbidden": {
+    "description": "The caller may not do this, or a limit is reached.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "NotFound": {
+    "description": "It does not exist, or the caller may not see it.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "Conflict": {
+    "description": "It clashes with the current state.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   },
+   "RateLimited": {
+    "description": "Too many requests.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    },
+    "headers": {
+     "Retry-After": {
+      "description": "Seconds to wait.",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string",
+        "description": "Stable, for programs."
+       },
+       "message": {
+        "type": "string",
+        "description": "What went wrong."
+       },
+       "hint": {
+        "type": "string",
+        "description": "How to fix it."
+       },
+       "docs": {
+        "type": "string",
+        "description": "Link to a docs page."
+       },
+       "position": {
+        "type": "integer",
+        "description": "Byte offset in the LQL query."
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ]
+     }
+    },
+    "required": [
+     "error"
+    ]
+   },
+   "Event": {
+    "type": "object",
+    "properties": {
+     "_id": {
+      "type": "string"
+     },
+     "_time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "level": {
+      "type": "string",
+      "enum": [
+       "trace",
+       "debug",
+       "info",
+       "warn",
+       "error",
+       "fatal"
+      ]
+     },
+     "service": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "trace_id": {
+      "type": "string"
+     },
+     "span_id": {
+      "type": "string"
+     },
+     "attrs": {
+      "type": "object",
+      "description": "Everything else that was sent, with its nesting and types.",
+      "additionalProperties": true
+     }
+    },
+    "required": [
+     "_id",
+     "_time"
+    ]
+   },
+   "DatasetStats": {
+    "type": "object",
+    "properties": {
+     "events": {
+      "type": "integer"
+     },
+     "stored_bytes": {
+      "type": "integer",
+      "description": "On disk, compressed."
+     },
+     "raw_bytes": {
+      "type": "integer",
+      "description": "As ingested."
+     },
+     "first_event": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "last_event": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "pending_in_memory": {
+      "type": "integer",
+      "description": "Events not yet written to a segment file. They are in the write-ahead log."
+     }
+    },
+    "required": [
+     "events",
+     "stored_bytes",
+     "raw_bytes",
+     "first_event",
+     "last_event",
+     "pending_in_memory"
+    ]
+   },
+   "Dataset": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+     },
+     "description": {
+      "type": "string"
+     },
+     "retention_days": {
+      "type": "integer"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "stats": {
+      "$ref": "#/components/schemas/DatasetStats"
+     }
+    },
+    "required": [
+     "name",
+     "description",
+     "retention_days",
+     "created_at",
+     "stats"
+    ]
+   },
+   "DatasetInput": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "retention_days": {
+      "type": "integer",
+      "description": "Left out: the server's default.",
+      "minimum": 1,
+      "maximum": 3650
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "DatasetPatch": {
+    "type": "object",
+    "properties": {
+     "description": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+     }
+    }
+   },
+   "Field": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Dotted path that works in LQL as it is."
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "string",
+       "long",
+       "real",
+       "bool",
+       "dynamic",
+       "datetime"
+      ]
+     },
+     "count": {
+      "type": "integer"
+     },
+     "examples": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "name",
+     "type",
+     "count"
+    ]
+   },
+   "IngestResult": {
+    "type": "object",
+    "properties": {
+     "ingested": {
+      "type": "integer"
+     },
+     "failed": {
+      "type": "integer"
+     },
+     "failures": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "index": {
+         "type": "integer",
+         "description": "Position in the batch, from 0."
+        },
+        "error": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "index",
+        "error"
+       ]
+      },
+      "description": "The first 100 failures."
+     }
+    },
+    "required": [
+     "ingested",
+     "failed",
+     "failures"
+    ]
+   },
+   "QueryInput": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "LQL.",
+      "maxLength": 32768,
+      "examples": [
+       "['web'] | where level == \"error\" | summarize count() by service"
+      ]
+     },
+     "start": {
+      "type": "string",
+      "description": "RFC 3339, or relative such as now, now-15m, now-7d. Default: one hour before end."
+     },
+     "end": {
+      "type": "string",
+      "description": "RFC 3339, or relative such as now, now-15m, now-7d. Default: now."
+     },
+     "limit": {
+      "type": "integer",
+      "description": "Most rows to return.",
+      "minimum": 1,
+      "maximum": 50000,
+      "default": 1000
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "json",
+       "markdown"
+      ],
+      "default": "json"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   },
+   "QueryResult": {
+    "type": "object",
+    "properties": {
+     "dataset": {
+      "type": "string"
+     },
+     "start": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "end": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "columns": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string",
+         "enum": [
+          "datetime",
+          "string",
+          "long",
+          "real",
+          "bool",
+          "dynamic",
+          "timespan"
+         ]
+        }
+       },
+       "required": [
+        "name",
+        "type"
+       ]
+      }
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {}
+      },
+      "description": "One array per row, in column order."
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "More rows existed than the limit."
+     },
+     "stats": {
+      "type": "object",
+      "properties": {
+       "elapsed_ms": {
+        "type": "number"
+       },
+       "rows_scanned": {
+        "type": "integer"
+       },
+       "bytes_scanned": {
+        "type": "integer"
+       },
+       "segments": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "elapsed_ms",
+       "rows_scanned",
+       "bytes_scanned",
+       "segments"
+      ]
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Likely mistakes in a query that ran, such as a field that no event has. Missing when there are none."
+     }
+    },
+    "required": [
+     "dataset",
+     "start",
+     "end",
+     "columns",
+     "rows",
+     "truncated",
+     "stats"
+    ]
+   },
+   "PatternsInput": {
+    "type": "object",
+    "properties": {
+     "dataset": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+     },
+     "filter": {
+      "type": "string",
+      "description": "LQL condition, the part after where."
+     },
+     "start": {
+      "type": "string",
+      "description": "RFC 3339, or relative such as now, now-15m, now-7d."
+     },
+     "end": {
+      "type": "string",
+      "description": "RFC 3339, or relative such as now, now-15m, now-7d."
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20
+     }
+    },
+    "required": [
+     "dataset"
+    ]
+   },
+   "Pattern": {
+    "type": "object",
+    "properties": {
+     "template": {
+      "type": "string",
+      "description": "Message with the changing parts replaced by <*>."
+     },
+     "count": {
+      "type": "integer"
+     },
+     "share": {
+      "type": "number",
+      "description": "0 to 1 of the matched events."
+     },
+     "levels": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "services": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "first_seen": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_seen": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "sample_id": {
+      "type": "string"
+     },
+     "sample": {
+      "type": "string"
+     },
+     "histogram": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "24 equal slices of the range."
+     }
+    },
+    "required": [
+     "template",
+     "count",
+     "share",
+     "levels",
+     "services",
+     "first_seen",
+     "last_seen",
+     "sample_id",
+     "sample",
+     "histogram"
+    ]
+   },
+   "PatternResult": {
+    "type": "object",
+    "properties": {
+     "patterns": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Pattern"
+      }
+     },
+     "matched": {
+      "type": "integer"
+     },
+     "sampled": {
+      "type": "boolean",
+      "description": "Only part of the matched events was clustered."
+     }
+    },
+    "required": [
+     "patterns",
+     "matched",
+     "sampled"
+    ]
+   },
+   "CompareInput": {
+    "type": "object",
+    "properties": {
+     "dataset": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+     },
+     "filter": {
+      "type": "string",
+      "description": "LQL condition, the part after where."
+     },
+     "start": {
+      "type": "string",
+      "description": "RFC 3339, or relative such as now, now-15m, now-7d."
+     },
+     "end": {
+      "type": "string",
+      "description": "RFC 3339, or relative such as now, now-15m, now-7d."
+     },
+     "baseline_start": {
+      "type": "string",
+      "description": "Default: the period of equal length just before start."
+     },
+     "baseline_end": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20
+     }
+    },
+    "required": [
+     "dataset"
+    ]
+   },
+   "CompareResult": {
+    "type": "object",
+    "properties": {
+     "matched": {
+      "type": "integer"
+     },
+     "baseline_matched": {
+      "type": "integer"
+     },
+     "differences": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "field": {
+         "type": "string"
+        },
+        "value": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        },
+        "baseline_count": {
+         "type": "integer"
+        },
+        "share": {
+         "type": "number"
+        },
+        "baseline_share": {
+         "type": "number"
+        },
+        "score": {
+         "type": "number",
+         "description": "Higher is more surprising."
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "new",
+          "more",
+          "less",
+          "gone"
+         ]
+        }
+       },
+       "required": [
+        "field",
+        "value",
+        "count",
+        "baseline_count",
+        "share",
+        "baseline_share",
+        "score",
+        "kind"
+       ]
+      }
+     },
+     "new_patterns": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Pattern"
+      }
+     }
+    },
+    "required": [
+     "matched",
+     "baseline_matched",
+     "differences",
+     "new_patterns"
+    ]
+   },
+   "SavedQuery": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     },
+     "range": {
+      "type": "string",
+      "description": "A number and a unit: s, m, h, d or w. For example 1h."
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "query",
+     "range",
+     "created_at"
+    ]
+   },
+   "SavedQueryInput": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "query": {
+      "type": "string"
+     },
+     "range": {
+      "type": "string",
+      "description": "A number and a unit: s, m, h, d or w. For example 1h.",
+      "default": "1h"
+     }
+    },
+    "required": [
+     "name",
+     "query"
+    ]
+   },
+   "SavedQueryPatch": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "query": {
+      "type": "string"
+     },
+     "range": {
+      "type": "string",
+      "description": "A number and a unit: s, m, h, d or w. For example 1h."
+     }
+    }
+   },
+   "Panel": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Left out for new panels."
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "query": {
+      "type": "string",
+      "description": "LQL."
+     },
+     "viz": {
+      "type": "string",
+      "enum": [
+       "line",
+       "bar",
+       "area",
+       "stat",
+       "table",
+       "logs"
+      ],
+      "default": "table"
+     },
+     "w": {
+      "type": "integer",
+      "description": "Grid columns.",
+      "minimum": 1,
+      "maximum": 12,
+      "default": 6
+     },
+     "h": {
+      "type": "integer",
+      "description": "Grid rows.",
+      "minimum": 1,
+      "maximum": 12,
+      "default": 4
+     }
+    },
+    "required": [
+     "query"
+    ]
+   },
+   "Dashboard": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "range": {
+      "type": "string",
+      "description": "A number and a unit: s, m, h, d or w. For example 1h."
+     },
+     "panels": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Panel"
+      }
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "range",
+     "panels",
+     "created_at",
+     "updated_at"
+    ]
+   },
+   "DashboardInput": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "range": {
+      "type": "string",
+      "description": "A number and a unit: s, m, h, d or w. For example 1h.",
+      "default": "1h"
+     },
+     "panels": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Panel"
+      },
+      "maxItems": 50
+     }
+    },
+    "required": [
+     "name"
+    ]
+   },
+   "DashboardPatch": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "range": {
+      "type": "string",
+      "description": "A number and a unit: s, m, h, d or w. For example 1h."
+     },
+     "panels": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Panel"
+      },
+      "description": "Replaces all panels.",
+      "maxItems": 50
+     }
+    }
+   },
+   "Notify": {
+    "type": "object",
+    "properties": {
+     "emails": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "format": "email"
+      },
+      "description": "Verified addresses of members.",
+      "maxItems": 10
+     },
+     "webhook": {
+      "type": "string",
+      "description": "https URL with a public address. Each call carries X-Lens-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<body>\" with webhook_secret>.",
+      "format": "uri"
+     },
+     "repeat": {
+      "type": "boolean",
+      "description": "Tell again every 24 hours while it keeps firing.",
+      "default": false
+     }
+    }
+   },
+   "Monitor": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string",
+      "description": "LQL. The value is the first number of the last row, or the row count when the query does not aggregate."
+     },
+     "window": {
+      "type": "string",
+      "description": "Time range each check looks at."
+     },
+     "interval": {
+      "type": "string",
+      "description": "Time between checks."
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       ">",
+       ">=",
+       "<",
+       "<=",
+       "=="
+      ]
+     },
+     "threshold": {
+      "type": "number"
+     },
+     "notify": {
+      "$ref": "#/components/schemas/Notify"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "firing",
+       "error",
+       "pending"
+      ]
+     },
+     "last_value": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "last_checked_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "last_error": {
+      "type": "string"
+     },
+     "state_since": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "webhook_secret": {
+      "type": "string",
+      "description": "Only for callers with the manage scope, and not in lists."
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "query",
+     "window",
+     "interval",
+     "op",
+     "threshold",
+     "notify",
+     "enabled",
+     "state",
+     "last_value",
+     "last_checked_at",
+     "state_since",
+     "created_at"
+    ]
+   },
+   "MonitorInput": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "query": {
+      "type": "string"
+     },
+     "window": {
+      "type": "string",
+      "description": "1m to 30d.",
+      "default": "5m"
+     },
+     "interval": {
+      "type": "string",
+      "description": "1m to 1d.",
+      "default": "1m"
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       ">",
+       ">=",
+       "<",
+       "<=",
+       "=="
+      ],
+      "default": ">"
+     },
+     "threshold": {
+      "type": "number",
+      "default": 0
+     },
+     "notify": {
+      "$ref": "#/components/schemas/Notify"
+     },
+     "enabled": {
+      "type": "boolean",
+      "default": true
+     }
+    },
+    "required": [
+     "name",
+     "query"
+    ]
+   },
+   "MonitorPatch": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "query": {
+      "type": "string"
+     },
+     "window": {
+      "type": "string"
+     },
+     "interval": {
+      "type": "string"
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       ">",
+       ">=",
+       "<",
+       "<=",
+       "=="
+      ]
+     },
+     "threshold": {
+      "type": "number"
+     },
+     "notify": {
+      "$ref": "#/components/schemas/Notify"
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    }
+   },
+   "MonitorCheck": {
+    "type": "object",
+    "properties": {
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "firing",
+       "error"
+      ]
+     },
+     "value": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "error": {
+      "type": "string"
+     },
+     "notified": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "time",
+     "state",
+     "value",
+     "notified"
+    ]
+   },
+   "MonitorTest": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "threshold": {
+      "type": "number"
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       ">",
+       ">=",
+       "<",
+       "<=",
+       "=="
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "firing",
+       "error"
+      ]
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "value",
+     "threshold",
+     "op",
+     "state"
+    ]
+   },
+   "Usage": {
+    "type": "object",
+    "properties": {
+     "period": {
+      "type": "string",
+      "description": "Calendar month in UTC, like 2026-12."
+     },
+     "ingested_bytes": {
+      "type": "integer",
+      "description": "Uncompressed."
+     },
+     "ingested_events": {
+      "type": "integer"
+     },
+     "stored_bytes": {
+      "type": "integer"
+     },
+     "limits": {
+      "type": "object",
+      "properties": {
+       "ingest_bytes_month": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "retention_days": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "datasets": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "ingest_bytes_month",
+       "retention_days",
+       "datasets"
+      ],
+      "description": "null means no limit."
+     }
+    },
+    "required": [
+     "period",
+     "ingested_bytes",
+     "ingested_events",
+     "stored_bytes",
+     "limits"
+    ]
+   },
+   "User": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "name": {
+      "type": "string"
+     },
+     "two_factor": {
+      "type": "boolean"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "email",
+     "name",
+     "two_factor",
+     "created_at"
+    ]
+   },
+   "Org": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "owner",
+       "admin",
+       "member"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "role"
+    ]
+   },
+   "Session": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "const": "ok"
+     },
+     "user": {
+      "$ref": "#/components/schemas/User"
+     },
+     "orgs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Org"
+      }
+     },
+     "session_token": {
+      "type": "string",
+      "description": "Only for the clients ios and cli. Send it as Bearer."
+     }
+    },
+    "required": [
+     "status",
+     "user",
+     "orgs"
+    ]
+   },
+   "TwoFactorRequired": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "const": "2fa_required"
+     },
+     "challenge": {
+      "type": "string",
+      "description": "Send it to /v1/auth/login/2fa within 10 minutes."
+     }
+    },
+    "required": [
+     "status",
+     "challenge"
+    ]
+   },
+   "Status": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ]
+   },
+   "Me": {
+    "type": "object",
+    "properties": {
+     "user": {
+      "$ref": "#/components/schemas/User"
+     },
+     "orgs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Org"
+      }
+     }
+    },
+    "required": [
+     "user",
+     "orgs"
+    ]
+   },
+   "SessionInfo": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "client": {
+      "type": "string",
+      "enum": [
+       "web",
+       "ios",
+       "cli"
+      ]
+     },
+     "ip": {
+      "type": "string"
+     },
+     "user_agent": {
+      "type": "string"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_seen_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "current": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "client",
+     "ip",
+     "user_agent",
+     "created_at",
+     "last_seen_at",
+     "current"
+    ]
+   },
+   "Member": {
+    "type": "object",
+    "properties": {
+     "user_id": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "owner",
+       "admin",
+       "member"
+      ]
+     },
+     "two_factor": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "user_id",
+     "email",
+     "name",
+     "role",
+     "two_factor"
+    ]
+   },
+   "Invite": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string",
+      "format": "email"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "owner",
+       "admin",
+       "member"
+      ]
+     },
+     "invited_by": {
+      "type": "string"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "required": [
+     "id",
+     "email",
+     "role",
+     "invited_by",
+     "created_at",
+     "expires_at"
+    ]
+   },
+   "Token": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "prefix": {
+      "type": "string",
+      "description": "First characters of the token, to recognise it."
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "ingest",
+        "query",
+        "manage"
+       ]
+      }
+     },
+     "datasets": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Empty means all."
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_used_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "expires_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "created_by": {
+      "type": "string",
+      "format": "email",
+      "description": "Mail address of the person who made it."
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "prefix",
+     "scopes",
+     "datasets",
+     "created_at",
+     "last_used_at",
+     "expires_at",
+     "created_by"
+    ]
+   },
+   "NewToken": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Token"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string",
+        "description": "The secret. Shown this once."
+       }
+      },
+      "required": [
+       "token"
+      ]
+     }
+    ]
+   },
+   "TokenInput": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "ingest",
+        "query",
+        "manage"
+       ]
+      },
+      "minItems": 1
+     },
+     "datasets": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "description": "Limit the token to these datasets.",
+      "maxItems": 100
+     },
+     "expires_in_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+     }
+    },
+    "required": [
+     "name",
+     "scopes"
+    ]
+   },
+   "AuditEntry": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "actor": {
+      "type": "string"
+     },
+     "actor_kind": {
+      "type": "string",
+      "enum": [
+       "session",
+       "token",
+       "oauth",
+       "system"
+      ]
+     },
+     "action": {
+      "type": "string",
+      "examples": [
+       "dataset.delete"
+      ]
+     },
+     "target": {
+      "type": "string"
+     },
+     "ip": {
+      "type": "string"
+     },
+     "meta": {
+      "type": "object",
+      "additionalProperties": true
+     }
+    },
+    "required": [
+     "id",
+     "time",
+     "actor",
+     "actor_kind",
+     "action",
+     "target",
+     "ip",
+     "meta"
+    ]
+   },
+   "RecoveryCodes": {
+    "type": "object",
+    "properties": {
+     "recovery_codes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 10,
+      "maxItems": 10
+     }
+    },
+    "required": [
+     "recovery_codes"
+    ]
+   },
+   "OtlpPartialSuccess": {
+    "type": "object",
+    "properties": {
+     "partialSuccess": {
+      "type": "object",
+      "properties": {
+       "rejectedLogRecords": {
+        "type": "string"
+       },
+       "rejectedSpans": {
+        "type": "string"
+       },
+       "errorMessage": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "OtlpStatus": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "integer",
+      "description": "google.rpc.Code"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ]
+   },
+   "App": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "client_name": {
+      "type": "string"
+     },
+     "redirect_host": {
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "ingest",
+        "query",
+        "manage"
+       ]
+      }
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_used_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "created_by": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "client_name",
+     "redirect_host",
+     "scopes",
+     "created_at",
+     "last_used_at",
+     "created_by"
+    ]
+   }
+  }
+ }
+}

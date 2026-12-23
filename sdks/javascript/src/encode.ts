@@ -7,6 +7,10 @@ const CUT_STRING = 65_000
 const MAX_DEPTH = 10
 const MAX_CAUSES = 5
 export const MAX_EVENT = 1_000_000
+/** Values per event. A string counts once more per 128 characters. Keeps one logged request or ORM object,
+ * which can reach thousands of others, from blocking the event loop. */
+const MAX_WORK = 50_000
+const TOO_BIG = '[too big]'
 
 const SECRET = /password|passwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credit[-_]?card/
 const COUNTER = /tokens|token[-_]?(?:count|usage|limit|budget)/g
@@ -20,6 +24,7 @@ type Verdict = 'keep' | 'counter' | 'redact'
 export class Encoder {
   private readonly extra: Set<string>
   private readonly verdicts = new Map<string, Verdict>()
+  private left = 0
 
   constructor(private readonly redact: false | readonly string[] = []) {
     this.extra = new Set((redact || []).map((k) => k.toLowerCase()))
@@ -28,6 +33,7 @@ export class Encoder {
   /** The plain form of a field map, with the names of the event's own keys moved out of the way. */
   fields(source: unknown): Fields {
     const out: Fields = {}
+    this.left = MAX_WORK
     try {
       const map = source instanceof Map ? Object.fromEntries(source) : (source as Fields)
       this.entries(map, out, 2, [source], true)
@@ -56,6 +62,10 @@ export class Encoder {
 
   private entries(source: Fields, out: Fields, depth: number, open: unknown[], top = false): void {
     for (const key of Object.keys(source)) {
+      if (this.left <= 0) {
+        out[key] = TOO_BIG
+        return
+      }
       let value: unknown
       try {
         value = source[key]
@@ -74,9 +84,23 @@ export class Encoder {
     return this.value(value, depth, open)
   }
 
+  private list(values: Iterable<unknown>, depth: number, open: unknown[]): unknown[] {
+    const out: unknown[] = []
+    for (const v of values) {
+      if (this.left <= 0) {
+        out.push(TOO_BIG)
+        break
+      }
+      out.push(this.value(v, depth, open))
+    }
+    return out
+  }
+
   private value(value: unknown, depth: number, open: unknown[]): unknown {
+    this.left--
     switch (typeof value) {
       case 'string':
+        this.left -= value.length >> 7
         return text(value)
       case 'number':
         return Number.isFinite(value) ? value : String(value)
@@ -109,15 +133,15 @@ export class Encoder {
     open.push(value)
     try {
       if (isError(value)) return this.error(value, depth, open)
-      if (Array.isArray(value)) return value.map((v) => this.value(v, depth + 1, open))
-      if (value instanceof Set) return Array.from(value, (v) => this.value(v, depth + 1, open))
+      if (Array.isArray(value)) return this.list(value, depth + 1, open)
+      if (value instanceof Set) return this.list(value, depth + 1, open)
       let source = value as Fields
       if (value instanceof Map || (typeof Headers === 'function' && value instanceof Headers)) {
         source = Object.fromEntries(value as Iterable<[string, unknown]>)
       } else if (typeof source.toJSON === 'function') {
         const json: unknown = source.toJSON()
         if (typeof json !== 'object' || json === null) return this.value(json, depth, open)
-        if (Array.isArray(json)) return json.map((v) => this.value(v, depth + 1, open))
+        if (Array.isArray(json)) return this.list(json, depth + 1, open)
         source = json as Fields
       }
       const out: Fields = {}

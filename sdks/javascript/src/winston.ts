@@ -31,7 +31,6 @@ export class LensTransport extends Writable {
   log(info: Info, done: () => void): void {
     try {
       const { level, message, timestamp, stack, ...fields } = info
-      delete fields[LEVEL as unknown as string]
       const splat = (info as Record<symbol, unknown>)[SPLAT]
       const error = Array.isArray(splat) ? splat.find((v) => v instanceof Error) : undefined
       if (info instanceof Error) fields.error = info
