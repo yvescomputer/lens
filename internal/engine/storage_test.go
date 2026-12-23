@@ -513,7 +513,10 @@ func TestQueriesThatFail(t *testing.T) {
 	}
 	e.mustAppend(t, web, evs...)
 	for q, want := range map[string]string{
-		"web | extend x = message" + strings.Repeat(" | extend x = strcat(x, x)", 40) + " | project strlen(x)": "query_too_large",
+		"web | extend x = message" + strings.Repeat(" | extend x = strcat(x, x)", 40) + " | project strlen(x)":                        "query_too_large",
+		"web | extend x = \"a\"" + strings.Repeat(" | extend x = replace_string(x, \"a\", \"aa\")", 40) + " | project strlen(x)":      "query_too_large",
+		"web | extend x = \"a\"" + strings.Repeat(" | extend x = replace_regex(x, \"a\", \"aaaaaaaa\")", 40) + " | project strlen(x)": "query_too_large",
+		"web | extend x = message" + strings.Repeat(" | extend x = tostring(split(x, \"\"))", 40) + " | project strlen(x)":            "query_too_large",
 		"web | extend x = big + big + big": "query_failed",
 		"web | where message matches regex \"((((\\pL{30}){30}\\d{10}){30}x{1,100}){1,20})\"":             "",
 		"web | summarize a = avg(huge * 10), b = stdev(huge), c = sum(huge), d = avg(huge), e = sum(big)": "",

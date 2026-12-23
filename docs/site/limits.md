@@ -25,6 +25,7 @@ There is no paid plan. If you need more, run your own server.
 | Ingest body | 10 MB compressed, 50 MB uncompressed, 100,000 events |
 | One event | 1 MB, 10 levels of nesting |
 | One text value | 64 KB, then cut and marked |
+| Text built by a query (`strcat`, `replace_string`, `split`...) | 256 KB per value, then the query fails with `query_too_large` |
 | Requests per token or session | 200 per second, bursts of 1,000 |
 | Requests per IP address | 200 per second, bursts of 1,000 |
 | Queries per token or session | 10 per second, bursts of 100 |

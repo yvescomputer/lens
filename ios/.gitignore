@@ -1,0 +1,4 @@
+# Xcode local state and build output
+xcuserdata/
+DerivedData/
+*.xcresult

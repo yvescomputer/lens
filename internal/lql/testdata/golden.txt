@@ -149,10 +149,10 @@ $1 = "%Y-%m-%d %H:%M:%S.%g"
 $2 = 1767326400000000
 
 > web | extend e = extract("in (\\d+)ms", 1, message), r = replace_regex(message, "\\d+", "N"), s = split(message, " ")[1], u = url_host(b), k = trim("G", message)
-SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, c4 AS o10, c5 AS o11, _loc AS o12 FROM (SELECT *, nullif(regexp_extract(message, $1::VARCHAR, 1), '') AS c1, regexp_replace(message, $2::VARCHAR, $3::VARCHAR, 'g') AS c2, CAST(json_extract(CAST(to_json(string_split(message, $4::VARCHAR)) AS VARCHAR), $5::VARCHAR) AS VARCHAR) AS c3, nullif(lower(regexp_extract(f0, '^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)', 1)), '') AS c4, regexp_replace(message, $6::VARCHAR, '', 'g') AS c5 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
+SELECT _time AS o0, _id AS o1, level AS o2, service AS o3, message AS o4, trace_id AS o5, span_id AS o6, c1 AS o7, c2 AS o8, c3 AS o9, c4 AS o10, c5 AS o11, _loc AS o12 FROM (SELECT *, nullif(regexp_extract(message, $1::VARCHAR, 1), '') AS c1, CASE WHEN strlen(message) + (strlen(message) + 1) * strlen($2::VARCHAR) // 4 > 262144 THEN error('lens_text_too_long') ELSE regexp_replace(message, $3::VARCHAR, $2::VARCHAR, 'g') END AS c2, CAST(json_extract(CASE WHEN strlen(message) * 4 > 262144 THEN error('lens_text_too_long') ELSE CAST(to_json(string_split(message, $4::VARCHAR)) AS VARCHAR) END, $5::VARCHAR) AS VARCHAR) AS c3, nullif(lower(regexp_extract(f0, '^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)', 1)), '') AS c4, regexp_replace(message, $6::VARCHAR, '', 'g') AS c5 FROM (source)) ORDER BY _time DESC NULLS LAST, _id DESC NULLS LAST LIMIT 101
 $1 = "in (\\d+)ms"
-$2 = "\\d+"
-$3 = "N"
+$2 = "N"
+$3 = "\\d+"
 $4 = " "
 $5 = "/1"
 $6 = "^(?:G)+|(?:G)+$"

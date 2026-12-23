@@ -122,6 +122,8 @@ func queryError(ctx context.Context, log *slog.Logger, err error) error {
 	switch {
 	case strings.Contains(msg, "Out of Memory"):
 		return core.Errorf(400, "query_too_large", "The query needs more memory than a query may use.", "Use a shorter time range, group by fewer or less varied fields, or add a filter first.")
+	case strings.Contains(msg, lql.TextTooLong):
+		return core.Errorf(400, "query_too_large", "A text function would build a value over 256 KB.", "Shorten the text first, for example with substring(x, 0, 1000).")
 	case strings.Contains(msg, "Out of Range Error"), strings.Contains(msg, "Conversion Error"):
 		return core.Errorf(400, "query_failed", "A calculation went out of range.", "Use toreal(x) before multiplying large whole numbers, or filter out extreme values.")
 	case strings.Contains(msg, "pattern too large"):

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LensKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)computer.yves.lens.shared</string>
+	<key>LensAppGroup</key>
+	<string>group.computer.yves.lens</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>CommitMono-400-Regular.otf</string>
+		<string>CommitMono-700-Regular.otf</string>
+	</array>
+</dict>
+</plist>

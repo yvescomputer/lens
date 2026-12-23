@@ -122,7 +122,7 @@ func checkPlan(tb testing.TB, db *sql.DB, query string, p *Plan) {
 		rows.Close()
 	}
 	if err != nil {
-		for _, ok := range []string{"Out of Range Error", "Conversion Error", "Out of Memory", "INTERRUPT", "pattern too large"} {
+		for _, ok := range []string{"Out of Range Error", "Conversion Error", "Out of Memory", "INTERRUPT", "pattern too large", TextTooLong} {
 			if strings.Contains(err.Error(), ok) {
 				return // the engine explains these to the user
 			}

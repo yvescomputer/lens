@@ -22,6 +22,17 @@ func textFunc(usage string, n int, t Type, build func(a []string) string) functi
 	}}
 }
 
+// TextTooLong is the message DuckDB raises when a text function would build too large a value.
+const TextTooLong = "lens_text_too_long"
+
+const maxText = 256 << 10
+
+// bounded checks the size of a text result before DuckDB builds it. Text lives outside
+// DuckDB's memory limit, and a few steps of strcat(x, x) would otherwise use all memory.
+func bounded(size, sql string) string {
+	return "CASE WHEN " + size + " > " + strconv.Itoa(maxText) + " THEN error('" + TextTooLong + "') ELSE " + sql + " END"
+}
+
 func numFunc(name string) function { return numFuncSQL(name+"(x)", name+"(%)") }
 
 // numFuncSQL computes in DOUBLE; a value outside the domain, such as log10(0), gives null.
@@ -139,14 +150,18 @@ func init() { // assigned here because the builders refer back to the table
 			return val{t: String, sql: s + ")"}
 		}},
 		"strcat": {"strcat(a, b, ...)", 1, 64, func(c *compiler, x call, args []val) val {
-			parts := make([]string, len(args))
+			parts, sizes := make([]string, len(args)), make([]string, len(args))
 			for i, a := range args {
 				parts[i] = c.text(a)
+				sizes[i] = "coalesce(strlen(" + parts[i] + "), 0)"
 			}
-			return val{t: String, sql: "concat(" + strings.Join(parts, ", ") + ")"} // null counts as empty text
+			// Null counts as empty text.
+			return val{t: String, sql: bounded(strings.Join(sizes, " + "), "concat("+strings.Join(parts, ", ")+")")}
 		}},
 		"split": {`split(text, ",")`, 2, 3, func(c *compiler, x call, args []val) val {
-			v := val{t: Dynamic, sql: "CAST(to_json(string_split(" + c.text(args[0]) + ", " + c.text(args[1]) + ")) AS VARCHAR)"}
+			s := c.text(args[0])
+			// The JSON list needs up to four bytes for each one of the text.
+			v := val{t: Dynamic, sql: bounded("strlen("+s+") * 4", "CAST(to_json(string_split("+s+", "+c.text(args[1])+")) AS VARCHAR)")}
 			if len(args) == 3 {
 				l := args[2].lit
 				if l == nil || l.t != Long || l.i < 0 {
@@ -157,10 +172,16 @@ func init() { // assigned here because the builders refer back to the table
 			return v
 		}},
 		"replace_string": textFunc("replace_string(text, old, new)", 3, String, func(a []string) string {
-			return "replace(" + strings.Join(a, ", ") + ")"
+			// The text that is left without the old parts tells how many there are.
+			count := "(strlen(" + a[0] + ") - strlen(replace(" + a[0] + ", " + a[1] + ", ''))) // greatest(strlen(" + a[1] + "), 1)"
+			return bounded("strlen("+a[0]+") + "+count+" * strlen("+a[2]+")", "replace("+strings.Join(a, ", ")+")")
 		}),
 		"replace_regex": {`replace_regex(text, "\d+", "N")`, 3, 3, func(c *compiler, x call, args []val) val {
-			return val{t: String, sql: "regexp_replace(" + c.text(args[0]) + ", " + c.constantRegex(args[1], x.args[1].position(), "%") + ", " + c.text(args[2]) + ", 'g')"}
+			s, by := c.text(args[0]), c.text(args[2])
+			// Counting matches costs as much as replacing them, so assume one for every four bytes.
+			// In the worst case, one at every byte, the result has four times the limit.
+			size := "strlen(" + s + ") + (strlen(" + s + ") + 1) * strlen(" + by + ") // 4"
+			return val{t: String, sql: bounded(size, "regexp_replace("+s+", "+c.constantRegex(args[1], x.args[1].position(), "%")+", "+by+", 'g')")}
 		}},
 		"extract": {`extract("user=(\w+)", 1, message)`, 3, 3, func(c *compiler, x call, args []val) val {
 			g := args[1].lit
