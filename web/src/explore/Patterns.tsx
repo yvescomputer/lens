@@ -36,15 +36,16 @@ export function Patterns({ source, q, range, turn, onPick }: Props) {
 }
 
 export function PatternRow({ p, onPick }: { p: Pattern; onPick: () => void }) {
-  const worst = (p.levels ?? []).find((l) => l === 'fatal' || l === 'error') ?? (p.levels ?? []).find((l) => l === 'warn') ?? p.levels?.[0] ?? ''
+  // Most common first. One text can have several levels, so the chart takes the colour of the usual one.
+  const levels = p.levels ?? []
   return (
     <li>
-      <button type="button" className={`pattern lv-${worst || 'none'}`} onClick={onPick} title="Show these events">
+      <button type="button" className={`pattern lv-${levels[0] || 'none'}`} onClick={onPick} title="Show these events">
         <span className="pattern-count num">{count(p.count)}<small>{percent(p.share)}</small></span>
         <Spark values={p.histogram} />
         <span className="pattern-text">
           <Template text={p.template} />
-          <small className="dim">{worst && <span className={`lvl ${worst}`}>{worst}</span>} {(p.services ?? []).slice(0, 3).join(', ')} <span>last {ago(p.last_seen)}</span></small>
+          <small className="dim">{levels.map((l, i) => <span key={l}>{i > 0 && ', '}<span className={`lvl ${l}`}>{l}</span></span>)} {(p.services ?? []).slice(0, 3).join(', ')} <span>last {ago(p.last_seen)}</span></small>
         </span>
       </button>
     </li>

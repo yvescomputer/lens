@@ -192,7 +192,7 @@ func TestMiddleware(t *testing.T) {
 	var outgoing string
 	events := record(t, lens.Config{}, func(log *lens.Logger) {
 		mux := http.NewServeMux()
-		mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("GET /ok/{id}", func(w http.ResponseWriter, r *http.Request) {
 			outgoing = lens.Traceparent(r.Context())
 			log.Info(r.Context(), "inside")
 			w.WriteHeader(201)
@@ -202,8 +202,9 @@ func TestMiddleware(t *testing.T) {
 		mux.HandleFunc("/panic", func(http.ResponseWriter, *http.Request) { panic("boom") })
 		h := log.Middleware(mux)
 
-		r := httptest.NewRequest("GET", "/ok?token=x", nil)
+		r := httptest.NewRequest("GET", "/ok/7?token=x", nil)
 		r.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+		r.Header.Set("X-Request-Id", "r1")
 		h.ServeHTTP(httptest.NewRecorder(), r)
 		func() {
 			defer func() {
@@ -215,17 +216,27 @@ func TestMiddleware(t *testing.T) {
 		}()
 	})
 	inside, ok, failed := events[0], events[1], events[2]
-	if inside["trace_id"] != "4bf92f3577b34da6a3ce929d0e0e4736" || inside["span_id"] != ok["span_id"] {
+	if inside["trace_id"] != "4bf92f3577b34da6a3ce929d0e0e4736" || inside["span_id"] != ok["span_id"] || inside["request_id"] != "r1" {
 		t.Errorf("trace fields: %v", inside)
 	}
 	if outgoing != fmt.Sprintf("00-%s-%s-01", ok["trace_id"], ok["span_id"]) {
 		t.Errorf("outgoing header %q", outgoing)
 	}
-	http := object{"method": "GET", "path": "/ok", "status": 201.0, "bytes": 5.0}
-	if err := compare("http", http, ok["http"]); err != nil || ok["message"] != "GET /ok 201" || ok["parent_span_id"] != "00f067aa0ba902b7" {
+	if ok["_time"].(string) > inside["_time"].(string) {
+		t.Error("a span starts when the request starts")
+	}
+	// The same shape as in every other SDK with a request log.
+	want := object{
+		"level": "info", "message": "GET /ok/{id}", "kind": "span", "name": "GET /ok/{id}", "method": "GET", "path": "/ok/7", "route": "/ok/{id}",
+		"http_status": 201.0, "bytes": 5.0, "status": "ok", "request_id": "r1", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+		"parent_span_id": "00f067aa0ba902b7", "span_id": ok["span_id"], "duration_ms": ok["duration_ms"],
+	}
+	delete(ok, "_id")
+	delete(ok, "_time")
+	if err := compare("request", want, ok); err != nil {
 		t.Errorf("%v %v", err, ok)
 	}
-	if failed["level"] != "error" || !strings.Contains(failed["error"].(object)["stack"].(string), "TestMiddleware") || len(failed["trace_id"].(string)) != 32 {
+	if failed["level"] != "error" || failed["status"] != "error" || failed["http_status"] != 500.0 || failed["request_id"] != failed["span_id"] || !strings.Contains(failed["error"].(object)["stack"].(string), "TestMiddleware") || len(failed["trace_id"].(string)) != 32 {
 		t.Errorf("panic event: %v", failed)
 	}
 }
@@ -260,7 +271,7 @@ func TestMiddlewareKeepsTheWriterUsable(t *testing.T) {
 			<-handled
 		}
 	})
-	if len(events) != 2 || events[0]["http"].(object)["bytes"] != 6.0 || events[1]["message"] != "GET /socket 101" {
+	if len(events) != 2 || events[0]["bytes"] != 6.0 || events[1]["http_status"] != 101.0 {
 		t.Errorf("got %v", events)
 	}
 }

@@ -24,6 +24,20 @@ async function served(run) {
   }
 }
 
+test('console: a captured line is printed once', () =>
+  served(async (options) => {
+    const { log, info } = console
+    const printed = []
+    console.log = console.info = (...args) => printed.push(args)
+    const lens = createLens({ ...options, console: 'json' })
+    const undo = captureConsole({ lens })
+    console.log('once')
+    undo()
+    Object.assign(console, { log, info })
+    assert.deepEqual(printed, [['once']])
+    await lens.close()
+  }))
+
 test('console: prints as before and records text, fields and errors', () =>
   served(async (options, server) => {
     const printed = []
@@ -85,6 +99,15 @@ test('pino in process: levels, time, children and errors', () =>
     await new Promise((r) => stream.end(r))
   }))
 
+test('pino times in seconds', () =>
+  served(async (options, server) => {
+    const stream = lensStream(options)
+    pino({ timestamp: pino.stdTimeFunctions.unixTime }, stream).info('x')
+    await stream.flush()
+    assert.ok(Math.abs(Date.parse(server.delivered()[0]._time) - Date.now()) < 2000)
+    await new Promise((r) => stream.end(r))
+  }))
+
 test('winston: levels, metadata, errors and the end of the logger', () =>
   served(async (options, server) => {
     const log = winston.createLogger({ level: 'info', transports: [new LensTransport({ ...options, service: 'api' })] })
@@ -121,7 +144,7 @@ test('OpenTelemetry spans', () =>
     const tracer = provider.getTracer('checkout')
     const start = Date.now() - 1000
     const parent = tracer.startSpan('GET /cart', { kind: 1, startTime: start, attributes: { 'http.route': '/cart', 'db.password': 'x' } })
-    const child = tracer.startSpan('SELECT', { kind: 2 }, trace.setSpan(context.active(), parent))
+    const child = tracer.startSpan('SELECT', { kind: 2, startTime: [Math.floor(start / 1000), 123_456_789] }, trace.setSpan(context.active(), parent))
     child.recordException(new Error('timeout'))
     child.setStatus({ code: SpanStatusCode.ERROR, message: 'timeout' })
     child.end()
@@ -129,6 +152,8 @@ test('OpenTelemetry spans', () =>
     await provider.forceFlush()
     await provider.shutdown()
     const [c, p] = server.delivered()
+    // OpenTelemetry times have fractions of a millisecond.
+    assert.match(c._id, /^[0-9a-hjkmnp-tv-z]{26}$/)
     const { _id, _time, ...rest } = p
     assert.equal(Date.parse(_time), start)
     assert.ok(Math.abs(rest.duration_ms - 250) < 0.01)

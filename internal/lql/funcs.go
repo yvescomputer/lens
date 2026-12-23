@@ -335,7 +335,7 @@ func (c *compiler) constantRegex(v val, pos int, shape string) string {
 		fail(pos, "Write the regex in quotes.", "Expected a constant regex.")
 	}
 	checkRegex(v.lit.s, pos)
-	return c.param(strings.ReplaceAll(shape, "%", v.lit.s))
+	return c.regex(strings.ReplaceAll(shape, "%", v.lit.s))
 }
 
 // unify converts values to one common type.

@@ -34,7 +34,9 @@ function record(lens: Lens, line: string): void {
   try {
     const { level, time, msg, message, err, ...fields } = JSON.parse(line)
     if (err !== undefined) fields.error = err
-    lens.record({ level: toLevel(level), time: typeof time === 'string' ? Date.parse(time) : time, message: msg ?? message ?? '', fields })
+    // pino's unixTime writes seconds.
+    const at = typeof time === 'string' ? Date.parse(time) : time < 1e11 ? time * 1000 : time
+    lens.record({ level: toLevel(level), time: at, message: msg ?? message ?? '', fields })
   } catch {
     lens.record({ level: 'info', message: line })
   }

@@ -41,7 +41,7 @@ func (a *API) Handler(next http.Handler) http.Handler {
 		start := time.Now()
 		id := core.NewID("req")
 		r = r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id))
-		w := &recorder{ResponseWriter: rw}
+		w := &recorder{ResponseWriter: rw, replies: a.replies}
 		w.Header().Set("X-Request-Id", id)
 		securityHeaders(w.Header())
 		ip := a.clientIP(r)
@@ -89,8 +89,10 @@ func route(r *http.Request) string {
 // recorder remembers the status and size for the access log.
 type recorder struct {
 	http.ResponseWriter
-	status int
-	bytes  int64
+	status  int
+	bytes   int64
+	replies *budget
+	org     string
 }
 
 func (w *recorder) WriteHeader(status int) {

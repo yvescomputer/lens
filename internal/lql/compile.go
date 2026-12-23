@@ -52,6 +52,8 @@ type compiler struct {
 	params     []any
 	accesses   map[Access]int
 	next       int // next generated column number
+	regexes    int
+	unknown    []string // fields that do not exist and have been looked up
 
 	cols    []column
 	open    bool // attributes of the event are reachable
@@ -496,7 +498,7 @@ func (c *compiler) parse(o opParse) {
 	if !o.parts[len(o.parts)-1].star {
 		re.WriteString("$")
 	}
-	pat := c.param(re.String())
+	pat := c.regex(re.String())
 	in, hit := c.newName(), c.newName()
 	c.wrap("SELECT *, "+src+" AS "+in+" FROM (", ")")
 	c.wrap("SELECT *, regexp_matches("+in+", "+pat+") AS "+hit+" FROM (", ")")

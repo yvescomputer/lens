@@ -10,10 +10,12 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/mail"
@@ -211,8 +213,15 @@ func (s *Service) Routes(mux *http.ServeMux) {
 		}))
 	}
 	// session routes refuse API tokens and OAuth grants: no token can reach account settings.
+	// They read the whole body before they check the session, or a request that sends its body
+	// slowly could still act minutes after the session was ended.
 	session := func(pattern string, h func(http.ResponseWriter, *http.Request, *actor) error) {
 		mux.Handle(pattern, handler(func(w http.ResponseWriter, r *http.Request) error {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+			if err != nil {
+				return core.Errorf(400, "invalid_json", "The request body could not be read: "+err.Error(), "Send at most 64 KB.")
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 			a, err := s.requireSession(r)
 			if err != nil {
 				return err

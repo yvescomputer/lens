@@ -53,6 +53,8 @@ interface Shared {
   client?: any
   clients: Set<any>
   hooked?: boolean
+  /** Set while captureConsole records a line that the console has already printed. */
+  captured?: boolean
 }
 
 function makeShared(): Shared {
@@ -124,6 +126,20 @@ export function later(fn: () => void, ms: number): ReturnType<typeof setTimeout>
   } catch {
     return undefined
   }
+}
+
+/** Convex's own runtime, not its Node actions. It ends a query or mutation that touches a timer, and no catch sees that. */
+export const inConvex = (): boolean => typeof g.Convex?.asyncSyscall === 'function' && !proc?.versions?.node
+
+/** True in Convex queries and mutations. Only a refused fetch tells them from actions without ending them. Port 0 is
+ * never open, so in an action it fails at once. */
+export async function convexForbidsSending(): Promise<boolean> {
+  try {
+    await g.fetch('http://127.0.0.1:0/')
+  } catch (error) {
+    return String(error).includes('queries and mutations')
+  }
+  return false
 }
 
 /** The host's "keep this request alive" hook on Vercel and on platforms that run Next.js. */

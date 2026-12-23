@@ -61,6 +61,14 @@ test('the app keeps control when it handles SIGTERM itself', async () => {
   assert.equal(r.status, 3)
 })
 
+test('an app that exits at once on SIGTERM delivers every event once', async () => {
+  const server = await fakeServer()
+  const r = await child(server.url, `setInterval(() => {}, 1000); process.on('SIGTERM', () => process.exit(0)); lens.info('x'); console.log('ready')`, 'SIGTERM')
+  await server.stop()
+  assert.equal(r.status, 0)
+  assert.equal(server.delivered().length, 1)
+})
+
 test('a dead server delays exit only a little', async () => {
   const r = await child('http://127.0.0.1:9', `lens.info('x')`)
   assert.equal(r.status, 0)

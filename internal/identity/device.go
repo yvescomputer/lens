@@ -95,8 +95,8 @@ func (s *Service) answerDevice(w http.ResponseWriter, r *http.Request, a *actor)
 		state, action = "approved", "device.approve"
 	}
 	var ip string
-	err = s.db.QueryRowContext(r.Context(), `UPDATE device_codes SET state=?, user_id=? WHERE user_code_hash=? AND state='pending' AND expires_at>? RETURNING ip`,
-		state, a.UserID, s.hashShort("user-code", code), s.nowMS()).Scan(&ip)
+	err = s.db.QueryRowContext(r.Context(), `UPDATE device_codes SET state=?, user_id=? WHERE user_code_hash=? AND state='pending' AND expires_at>? AND EXISTS (SELECT 1 FROM sessions WHERE id=?) RETURNING ip`,
+		state, a.UserID, s.hashShort("user-code", code), s.nowMS(), a.session.id).Scan(&ip)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNoDevice
 	}
@@ -137,6 +137,12 @@ func (s *Service) pollDevice(w http.ResponseWriter, r *http.Request, f url.Value
 	case state == "pending":
 		return badOAuth("authorization_pending", "Nobody has approved the code yet.")
 	}
+	// Read the user before claiming the code: a reset in between then voids the sign-in, because
+	// newSession compares the password.
+	u, err := findUser(ctx, s.db, `u.id=?`, userID.String)
+	if err != nil {
+		return err
+	}
 	claimed, err := changed(ctx, s.db, `DELETE FROM device_codes WHERE hash=? AND state=?`, hash, state)
 	if err != nil {
 		return err
@@ -146,10 +152,6 @@ func (s *Service) pollDevice(w http.ResponseWriter, r *http.Request, f url.Value
 	}
 	if state != "approved" {
 		return badOAuth("access_denied", "The login was refused.")
-	}
-	u, err := findUser(ctx, s.db, `u.id=?`, userID.String)
-	if err != nil {
-		return err
 	}
 	if u == nil {
 		return badOAuth("access_denied", "The account no longer exists.")

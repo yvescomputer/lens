@@ -14,7 +14,7 @@ func TestNestedFunctions(t *testing.T) {
 		"pow(%, 2)", "sqrt(%)", "exp(%)", "log10(%)", "round(%, 2)", "round(%)", "abs(%)", "floor(%)", "toint(%)", "tolong(%)", "toreal(%)", "tobool(%)", "todatetime(%)", "tostring(%)",
 		"todynamic(%)", "parse_json(%)", "tolower(%)", "trim(\"x\", %)", "strcat(%, %)", "iff(ok, %, 1)", "coalesce(%, 1)", "case(ok, %, 2)", "substring(%, 0, 5)", "split(%, \",\")", "array_length(%)",
 		"replace_string(%, \"a\", \"b\")", "extract(\"(a)\", 1, %)", "url_host(%)", "hash(%)", "-(%)", "(% * %)", "(% + a)", "(% / a)", "(% % a)", "(% == 1)", "(% > a)", "(not (%))", "(% contains \"a\")", "(% has \"a\")",
-		"(% in (1, 2))", "(% between (1 .. 2))", "isnull(%)", "isempty(%)", "bin(%, 5)", "strlen(%)", "(% + message)", "(% == message)", "(% == mixed)", "(% > mixed)", "(% and mixed)",
+		"(% in (0, 1))", "(% between (0 .. 1))", "isnull(%)", "isempty(%)", "bin(%, 5)", "strlen(%)", "(% + message)", "(% == message)", "(% == mixed)", "(% > mixed)", "(% and mixed)",
 	} {
 		ran := 0
 		for _, seed := range []string{"a", "mixed", "message", "duration_ms"} {

@@ -51,6 +51,7 @@ func openDuck(ctx context.Context, segments string, memoryMB, threads int) (*sql
 	stmts = append(stmts,
 		"SET GLOBAL allowed_directories = ["+quote(segments+"/")+"]",
 		"SET GLOBAL enable_external_access = false",
+		"SET GLOBAL allowed_configs = ['memory_limit']", // see commitRows
 		"SET GLOBAL lock_configuration = true")
 	for _, s := range stmts {
 		if _, err := db.ExecContext(ctx, s); err != nil {
@@ -118,12 +119,15 @@ func queryError(ctx context.Context, log *slog.Logger, err error) error {
 	case context.Canceled:
 		return context.Canceled
 	}
+	exitIfInvalid(log, err)
 	msg := err.Error()
 	switch {
 	case strings.Contains(msg, "Out of Memory"):
 		return core.Errorf(400, "query_too_large", "The query needs more memory than a query may use.", "Use a shorter time range, group by fewer or less varied fields, or add a filter first.")
 	case strings.Contains(msg, lql.TextTooLong):
 		return core.Errorf(400, "query_too_large", "A text function would build a value over 256 KB.", "Shorten the text first, for example with substring(x, 0, 1000).")
+	case strings.Contains(msg, lql.ListTooLong):
+		return core.Errorf(400, "query_too_large", "make_list, make_set or topk would build a list over 4 MB.", "Ask for fewer items, for example make_list(x, 100), or shorten them with substring(x, 0, 200).")
 	case strings.Contains(msg, "Out of Range Error"), strings.Contains(msg, "Conversion Error"):
 		return core.Errorf(400, "query_failed", "A calculation went out of range.", "Use toreal(x) before multiplying large whole numbers, or filter out extreme values.")
 	case strings.Contains(msg, "pattern too large"):

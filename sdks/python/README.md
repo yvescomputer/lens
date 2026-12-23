@@ -94,7 +94,8 @@ def order(order_id: int):
 ```
 
 Each request becomes one event of kind `span` with `method`, `path`, `route`, `http_status` and `duration_ms`. Every event logged while it runs has
-the same `trace_id` and `request_id`. The trace continues from an incoming `traceparent` or `X-Trace-Id` header, and the response
+the same `trace_id` and `request_id`. The trace continues from an incoming `traceparent` header, or from `X-Trace-Id` when that is
+32 lowercase hex digits (other values are replaced). The response
 has `X-Trace-Id`. Send `lens_logs.traceparent()` as the `traceparent` header to continue it in the next service.
 Query strings are not logged, because they often hold secrets.
 
@@ -167,6 +168,7 @@ Values under keys that contain `password`, `passwd`, `secret`, `token`, `authori
 
 Values: dataclasses and pydantic models become objects, dates RFC 3339 in UTC, `timedelta` seconds, `Decimal`, `UUID` and paths strings, bytes only
 their size. Dataclass fields with `repr=False` are left out. Everything else is logged as `str(value)`.
+Strings over 64 KB are cut, objects are recorded to a depth of 10, and one event reads at most 50,000 values.
 
 ## Settings
 

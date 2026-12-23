@@ -10,7 +10,7 @@ import { useAction, useInterval, useLoad, useTitle } from '../lib/hooks'
 import { ago, duration, stamp } from '../lib/time'
 import { source as datasetOf, sourceText } from '../lql/edit'
 import { A, navigate, useSearch } from '../router'
-import { Code, Confirm, Dialog, Field, MenuItem, Popover, Problem, Select, toast } from '../ui'
+import { Code, Confirm, Dialog, Field, MenuItem, Popover, Problem, Select, toast, Warnings } from '../ui'
 import { alerts, preview } from './preview'
 import { useSession } from './session'
 import './monitors.css'
@@ -89,7 +89,7 @@ function One({ id, edit }: { id: string; edit: boolean }) {
       navigate('/app/monitors')
     }
   })
-  if (m.error) return <div className="page"><Problem error={m.error} /></div>
+  if (m.error) return <div className="page"><p><A className="crumb" href="/app/monitors">Monitors</A></p><Problem error={m.error} /></div>
   if (!m.data) return null
   const d = m.data
   if (edit) return <Form key="edit" monitor={d} />
@@ -137,6 +137,15 @@ function One({ id, edit }: { id: string; edit: boolean }) {
         <Code label="Query">{d.query}</Code>
         <p className="after-code"><A href={exploreLink({ q: d.query, range: { rel: '24h' } })}>Open in Explore</A></p>
       </section>
+      {d.webhook_secret && (
+        <section className="section">
+          <h2>Webhook</h2>
+          <details>
+            <summary>Show the secret that signs its messages</summary>
+            <Code label="Webhook secret">{d.webhook_secret}</Code>
+          </details>
+        </section>
+      )}
       {changes.length > 0 && (
         <section className="section">
           <h2>What happened</h2>
@@ -156,12 +165,27 @@ function NewMonitor() {
   const q = read(useSearch()).q
   const datasets = useLoad(q ? null : 'datasets', (s) => api.datasets(s))
   useTitle('New monitor')
-  if (!q && !datasets.data && !datasets.error) return null
   const first = datasets.data?.[0]?.name
+  if (!q && !first) {
+    return (
+      <div className="page">
+        <div className="page-head"><h1>New monitor</h1></div>
+        <Problem error={datasets.error} />
+        {datasets.data && (
+          <div className="empty">
+            <Loupe mood="asleep" size={96} />
+            <h2>Nothing to watch yet</h2>
+            <p>A monitor looks at logs. Send the first one, then come back.</p>
+            <A className="btn" href="/app/connect">Send the first log</A>
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <Form
       monitor={{
-        name: '', query: q || (first ? `${sourceText(first)}\n| where level in ("error", "fatal")\n| summarize errors = count()` : ''),
+        name: '', query: q || `${sourceText(first!)}\n| where level in ("error", "fatal")\n| summarize errors = count()`,
         window: '5m', interval: '1m', op: '>', threshold: 0, notify: { emails: [me.user.email] }, enabled: true,
       }}
     />
@@ -242,6 +266,7 @@ function Form({ monitor }: { monitor: MonitorInput & { id?: string } }) {
             {past.data && <span className="dim">{past.data.sampled ? '24 samples' : 'Every window'} from {stamp(past.data.model.start)} until now.</span>}
           </p>
           <Problem error={past.error} />
+          {!past.error && <Warnings of={past.data?.warnings} />}
           {past.data && !past.error && <TimeChart model={past.data.model} kind="line" height={210} threshold={valid ? { value: limit, label: `alerts ${opWord(f.op)} ${full(limit)}` } : undefined} label={`${unit} per ${f.window} over the past day`} />}
         </section>
         <fieldset className="tell">
@@ -263,7 +288,7 @@ function Form({ monitor }: { monitor: MonitorInput & { id?: string } }) {
       </form>
       {secret && (
         <Dialog title="Webhook secret" onClose={() => navigate(`/app/monitors/${secret.id}`)}>
-          <p>Lens signs every webhook with this secret in the header X-Lens-Signature. It is shown only now.</p>
+          <p>Lens signs every webhook with this secret in the header X-Lens-Signature. You find it again on the page of the monitor.</p>
           <Code label="Webhook secret">{secret.value}</Code>
           <div className="actions end"><button type="button" className="btn primary" onClick={() => navigate(`/app/monitors/${secret.id}`)}>I stored it</button></div>
         </Dialog>

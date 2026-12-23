@@ -191,6 +191,15 @@ mark {
   white-space: nowrap;
 }
 @media (max-width: 860px) {
+  /* The second column of a wide table was out of sight, with nothing that hinted at it. */
+  .prose td code,
+  .prose td:first-child code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .prose td:first-child {
+    min-width: 124px; /* short names stay in one piece */
+  }
   .docs {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;

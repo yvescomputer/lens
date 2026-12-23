@@ -51,6 +51,11 @@ type Service struct {
 	now       func() time.Time
 	resolver  func(orgID string) core.Resolver
 	retryWait time.Duration
+	grace     time.Duration // for notifications after a shutdown; the container is killed after a minute
+
+	slots   chan struct{}
+	rounds  sync.Map       // org ids with a round going
+	running sync.WaitGroup // rounds and notifications
 
 	mailMu sync.Mutex
 	mails  map[string][]time.Time // recent notification mails per org
@@ -61,7 +66,7 @@ func New(d Deps) (*Service, error) {
 		return nil, err
 	}
 	s := &Service{db: d.DB, engine: d.Engine, identity: d.Identity, sealer: d.Sealer, secretKey: d.SecretKey, origin: d.Origin,
-		log: d.Logger, now: d.Now, retryWait: 2 * time.Second, mails: map[string][]time.Time{}}
+		log: d.Logger, now: d.Now, retryWait: 2 * time.Second, grace: 10 * time.Second, slots: make(chan struct{}, workers), mails: map[string][]time.Time{}}
 	if d.Transport == nil {
 		d.Transport = safeTransport()
 	}
@@ -247,7 +252,7 @@ func or(s, fallback string) string {
 
 // tryQuery runs the check once, so a query with a mistake is refused now instead of failing every minute.
 func (s *Service) tryQuery(ctx context.Context, m *Monitor) error {
-	_, err := s.evaluate(ctx, m)
+	_, _, err := s.evaluate(ctx, m)
 	return err
 }
 
@@ -360,9 +365,9 @@ func (s *Service) History(ctx context.Context, id string) ([]Check, error) {
 
 // Test runs the check now and changes nothing.
 func (s *Service) Test(ctx context.Context, m *Monitor) *TestResult {
-	value, err := s.evaluate(ctx, m)
+	value, warnings, err := s.evaluate(ctx, m)
 	state, message := m.result(value, err)
-	return &TestResult{Value: value, Threshold: m.Threshold, Op: m.Op, State: state, Error: message}
+	return &TestResult{Value: value, Threshold: m.Threshold, Op: m.Op, State: state, Error: message, Warnings: warnings}
 }
 
 // TestNotify also sends the result to every channel, marked as a test, and reports delivery problems.
@@ -379,18 +384,16 @@ func (s *Service) TestNotify(ctx context.Context, m *Monitor) (*TestResult, erro
 
 const (
 	tick    = 2 * time.Second
-	workers = 4
-	batch   = 64
+	workers = 4 // checks running at once
 )
 
 // Run checks monitors when they are due, until ctx ends and running checks are done.
 func (s *Service) Run(ctx context.Context) {
-	var wg sync.WaitGroup
-	defer wg.Wait()
+	defer s.running.Wait()
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
-		if err := s.runDue(ctx); err != nil && ctx.Err() == nil {
+		if err := s.startDue(ctx); err != nil && ctx.Err() == nil {
 			s.log.Error("monitor scheduler failed", "error", err)
 		}
 		select {
@@ -401,37 +404,64 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// runDue checks what is due now, a few at a time. The next batch starts only when this one is
-// done, so a slow engine delays checks instead of piling them up.
-func (s *Service) runDue(ctx context.Context) error {
-	due, err := s.load(ctx, `WHERE enabled=1 AND next_check_at<=? ORDER BY next_check_at LIMIT ?`, s.now().UnixMilli(), batch)
+// startDue starts a round for every org with due monitors, unless its last round is still going.
+// An org runs one check at a time, so slow queries of one do not take the workers from the others.
+func (s *Service) startDue(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT org_id FROM monitors WHERE enabled=1 AND next_check_at<=?`, s.now().UnixMilli())
 	if err != nil {
 		return err
 	}
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, workers)
-	for _, r := range due {
-		if ctx.Err() != nil {
-			break
+	defer rows.Close()
+	for rows.Next() {
+		var org string
+		if err := rows.Scan(&org); err != nil {
+			return err
 		}
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			if err := s.run(ctx, r); err != nil && ctx.Err() == nil {
-				s.log.Error("monitor check failed", "monitor", r.ID, "org", r.OrgID, "error", err)
+		if _, busy := s.rounds.LoadOrStore(org, true); busy {
+			continue
+		}
+		s.running.Go(func() {
+			defer s.rounds.Delete(org)
+			if err := s.round(ctx, org); err != nil && ctx.Err() == nil {
+				s.log.Error("monitor scheduler failed", "org", org, "error", err)
 			}
 		})
 	}
-	wg.Wait()
+	return rows.Err()
+}
+
+func (s *Service) round(ctx context.Context, orgID string) error {
+	due, err := s.load(ctx, `WHERE org_id=? AND enabled=1 AND next_check_at<=? ORDER BY next_check_at`, orgID, s.now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	for _, r := range due {
+		select {
+		case s.slots <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		send, err := s.run(ctx, r)
+		<-s.slots
+		failed := func(err error) {
+			if err != nil && ctx.Err() == nil {
+				s.log.Error("monitor check failed", "monitor", r.ID, "org", r.OrgID, "error", err)
+			}
+		}
+		failed(err)
+		if send != nil { // a webhook can take a minute, which must not hold up any check
+			s.running.Go(func() { failed(send()) })
+		}
+	}
 	return nil
 }
 
 // run does one scheduled check: evaluate, store the state, then notify. The state is stored
 // first so that an edit during the check wins and nobody is told about an outdated rule.
-func (s *Service) run(ctx context.Context, r record) error {
-	value, evalErr := s.evaluate(ctx, &r.Monitor)
+func (s *Service) run(ctx context.Context, r record) (send func() error, err error) {
+	value, _, evalErr := s.evaluate(ctx, &r.Monitor)
 	if ctx.Err() != nil {
-		return ctx.Err() // shutting down; the check runs again after the restart
+		return nil, ctx.Err() // shutting down; the check runs again after the restart
 	}
 	var known *core.Error
 	if evalErr != nil && !errors.As(evalErr, &known) {
@@ -449,7 +479,7 @@ func (s *Service) run(ctx context.Context, r record) error {
 		notified = now
 	}
 	stored := false
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE monitors SET state=?, last_value=?, last_error=?, last_checked_at=?, state_since=?, alerting=?, last_notified_at=?, next_check_at=? WHERE id=? AND revision=?`,
 			state, value, message, now.UnixMilli(), since, alerting, notified.UnixMilli(), s.nextCheck(&r.Monitor, now).UnixMilli(), r.ID, r.revision)
 		if err != nil {
@@ -466,13 +496,18 @@ func (s *Service) run(ctx context.Context, r record) error {
 		return err
 	})
 	if err != nil || !stored || kind == kindNone {
-		return err
+		return nil, err
 	}
+	return func() error { return s.deliver(ctx, r, kind, value, now) }, nil
+}
+
+func (s *Service) deliver(ctx context.Context, r record, kind string, value *float64, now time.Time) error {
 	// A shutdown must not swallow a notification that the state already counts as sent.
 	send, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(s.grace, cancel) })()
 	if err := s.notify(send, &r.Monitor, kind, value); err != nil {
-		_, _ = s.db.ExecContext(send, `UPDATE monitor_checks SET error=? WHERE monitor_id=? AND time=?`, "Notification failed: "+err.Error(), r.ID, now.UnixMilli())
+		_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE monitor_checks SET error=? WHERE monitor_id=? AND time=?`, "Notification failed: "+err.Error(), r.ID, now.UnixMilli())
 		return err
 	}
 	return nil

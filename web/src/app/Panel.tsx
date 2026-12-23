@@ -6,7 +6,7 @@ import { useLoad } from '../lib/hooks'
 import { stamp, toRequest, type Range } from '../lib/time'
 import { isAggregate } from '../lql/edit'
 import { A } from '../router'
-import { Problem } from '../ui'
+import { Problem, Warnings } from '../ui'
 
 interface Props {
   panel: Panel
@@ -27,6 +27,7 @@ export const PanelView = memo(function PanelView({ panel, range, tick, height, o
     <>
       <h2 className="panel-title">{linked ? <A href={link} title="Open in Explore">{panel.title || 'Untitled'}</A> : panel.title || 'Untitled'}</h2>
       <div className={loading && data ? 'panel-body stale' : 'panel-body'}>
+        {!error && <Warnings of={data?.warnings} />}
         {error ? <Problem error={error} /> : data && (panel.viz === 'logs' ? <Lines result={data} /> : <ResultView result={data} viz={panel.viz} height={height} onZoom={onZoom} label={panel.title} />)}
       </div>
     </>

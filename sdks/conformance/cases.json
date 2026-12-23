@@ -363,6 +363,13 @@
       "expect": { "requests": 2, "delivered": [0, 5] }
     },
     {
+      "name": "the fifth try still counts",
+      "config": { "retry_base_ms": 5 },
+      "server": [{ "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 200 }],
+      "steps": [{ "log": 4 }, { "flush": true }],
+      "expect": { "requests": 5, "same_ids": true, "delivered": [0, 4] }
+    },
+    {
       "name": "gives up after 5 tries and reports the loss",
       "config": { "retry_base_ms": 5 },
       "server": [{ "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 500 }, { "status": 200 }],

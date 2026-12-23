@@ -59,7 +59,7 @@ func extremeAgg(name string) aggregate {
 
 func argAgg(name, value string) aggregate {
 	return aggregate{name + "(_time, message)", 2, 30, func(c *compiler, x call, args []val) []column {
-		out := []column{{defaultName(x.args[0]), val{t: args[0].t, sql: value + "(" + c.value(args[0]) + ")"}}}
+		out := []column{{defaultName(x.args[0]), extremeAgg(value).build(c, x, args)[0].v}}
 		var taken []column
 		for i, a := range x.args[1:] {
 			if _, ok := a.(star); !ok {
@@ -113,8 +113,17 @@ func (c *compiler) collected(x call, args []val, fallback int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
+// ListTooLong is the message DuckDB raises when an aggregate would build too large a list.
+const ListTooLong = "lens_list_too_long"
+
+const maxListText = 4 << 20
+
+// jsonList joins the first n items. The size is checked first, because the joined text lives
+// outside DuckDB's memory limit and then again in the answer.
 func jsonList(list, n string) string {
-	return "'[' || coalesce(array_to_string(list_slice(" + list + ", 1, " + n + "), ','), '') || ']'"
+	list = "list_slice(" + list + ", 1, " + n + ")"
+	return "CASE WHEN list_sum(list_transform(" + list + ", lambda v: strlen(v))) > " + strconv.Itoa(maxListText) +
+		" THEN error('" + ListTooLong + "') ELSE '[' || coalesce(array_to_string(" + list + ", ','), '') || ']' END"
 }
 
 func (c *compiler) percentile(v val, x call, i int) val {
@@ -193,8 +202,8 @@ func init() {
 			j := c.json(args[0])
 			entries := "map_entries(histogram(" + j + ")" + filterFrom(j+" IS NOT NULL") + ")"
 			ranked := "list_reverse_sort(list_transform(" + entries + ", lambda e: struct_pack(n := e.value, v := e.key)))"
-			list := "list_transform(list_slice(" + ranked + ", 1, " + c.collected(x, args, 10) + "), lambda e: '{\"value\":' || e.v || ',\"count\":' || e.n || '}')"
-			return one(x, val{t: Dynamic, sql: "'[' || coalesce(array_to_string(" + list + ", ','), '') || ']'"})
+			top := "list_transform(list_slice(" + ranked + ", 1, " + c.collected(x, args, 10) + "), lambda e: '{\"value\":' || e.v || ',\"count\":' || e.n || '}')"
+			return one(x, val{t: Dynamic, sql: jsonList(top, strconv.Itoa(10*maxCollected))})
 		}},
 		"rate": {"rate() by bin(_time, 1m)", 0, 1, func(c *compiler, x call, args []val) []column {
 			d := c.bucket

@@ -74,8 +74,8 @@ func Rotate(ctx context.Context, db *store.DB, oldFile, newFile string) error {
 	}); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
-		return fmt.Errorf("keys were rotated, but the old copies are still in the SQLite log: %w", err)
+	if err := emptyLog(ctx, db); err != nil {
+		return fmt.Errorf("the keys were rotated, but run this again: %w", err)
 	}
 	return nil
 }

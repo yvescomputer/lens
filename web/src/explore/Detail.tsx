@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { LogEvent } from '../api'
+import { api, type LogEvent } from '../api'
 import { clockMs, day, span } from '../lib/time'
 import { fieldRef, filterOf, literal, oneLine, sourceText, type Literal } from '../lql/edit'
 import { copy, MenuItem, Popover } from '../ui'
@@ -56,7 +56,7 @@ export function Detail({ event, dataset, q, onSide, shareable }: Props) {
             <MenuItem onPick={() => copy(agentPrompt(event, dataset, q), 'Prompt copied. Paste it to your agent')} hint="for an agent">As prompt</MenuItem>
             <MenuItem onPick={() => copy(JSON.stringify(flatten(event), null, 2))}>As JSON</MenuItem>
             <MenuItem onPick={() => copy(one)}>As LQL query</MenuItem>
-            {shareable && <MenuItem onPick={() => copy(`${location.origin}/app/explore${write({ q: one, event: event._id, ...around(event._time) })}`, 'Link copied')}>As link</MenuItem>}
+            {shareable && <MenuItem onPick={() => copy(`${location.origin}/app/explore${write({ q: one, event: event._id, ...around(event._time) })}&org=${api.org}`, 'Link copied')}>As link</MenuItem>}
           </Popover>
         </div>
       </div>

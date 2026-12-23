@@ -41,7 +41,7 @@ func (e *fakeEngine) Query(ctx context.Context, req core.QueryRequest) (*core.Qu
 	if _, err := req.Resolve(ctx, "web"); err != nil {
 		return nil, err
 	}
-	return &core.QueryResult{Rows: e.rows}, e.err
+	return &core.QueryResult{Rows: e.rows, Warnings: []string{"No event has the field a."}}, e.err
 }
 
 func (e *fakeEngine) set(rows [][]any, err error) {
@@ -149,6 +149,13 @@ func (g *rig) step(id string, after time.Duration, value any) *Monitor {
 	return m
 }
 
+// runDue starts what is due and waits for it.
+func (g *rig) runDue(ctx context.Context) error {
+	err := g.startDue(ctx)
+	g.running.Wait()
+	return err
+}
+
 func (g *rig) subjects() []string {
 	var out []string
 	for _, m := range g.identity.mails {
@@ -186,7 +193,7 @@ func TestNotifiesOnChangeOnly(t *testing.T) {
 	if got := g.subjects(); !slices.Equal(got, []string{"Firing: errors", "Recovered: errors"}) {
 		t.Error(got)
 	}
-	if url := g.identity.mails[0].URL; url != "https://lens.example.com/app/monitors/"+m.ID {
+	if url := g.identity.mails[0].URL; url != "https://lens.example.com/app/monitors/"+m.ID+"?org="+m.OrgID {
 		t.Error(url)
 	}
 	h, err := g.History(context.Background(), m.ID)
@@ -255,7 +262,7 @@ func TestEvaluate(t *testing.T) {
 	g := newRig(t)
 	m := &Monitor{Query: "['web'] | where level == \"error\"", Window: "5m", OrgID: "org_a"}
 	ctx := context.Background()
-	if _, err := g.evaluate(ctx, m); err != nil || !strings.HasSuffix(g.engine.last.Query, "| count") {
+	if _, _, err := g.evaluate(ctx, m); err != nil || !strings.HasSuffix(g.engine.last.Query, "| count") {
 		t.Errorf("a plain query is counted: %q %v", g.engine.last.Query, err)
 	}
 	if got := g.engine.last; got.End.Sub(got.Start) != 5*time.Minute || !got.End.Equal(g.clock) {
@@ -272,7 +279,7 @@ func TestEvaluate(t *testing.T) {
 		{[][]any{{"a", json.Number("7")}}, new(7.0)},
 	} {
 		g.engine.set(c.rows, nil)
-		got, err := g.evaluate(ctx, m)
+		got, _, err := g.evaluate(ctx, m)
 		if err != nil || (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
 			t.Errorf("%v: got %v, want %v, %v", c.rows, got, c.want, err)
 		}
@@ -380,8 +387,8 @@ func TestEditDuringCheckWins(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.engine.set([][]any{{int64(20)}}, nil)
-	if err := g.run(context.Background(), due[0]); err != nil {
-		t.Fatal(err)
+	if send, err := g.run(context.Background(), due[0]); err != nil || send != nil {
+		t.Fatal("notified", err)
 	}
 	got, _ := g.Get(context.Background(), "org_a", m.ID)
 	if got.State != StatePending || len(g.identity.mails) != 0 {
@@ -454,7 +461,7 @@ func TestNotificationTest(t *testing.T) {
 	g := newRig(t)
 	m := g.create(nil)
 	res, err := g.TestNotify(context.Background(), m)
-	if err != nil || res.State != StateOK || !slices.Equal(g.subjects(), []string{"Test: errors"}) {
+	if err != nil || res.State != StateOK || len(res.Warnings) != 1 || !slices.Equal(g.subjects(), []string{"Test: errors"}) {
 		t.Fatalf("%+v %v %v", res, err, g.subjects())
 	}
 	if got, _ := g.Get(context.Background(), "org_a", m.ID); got.State != StatePending {

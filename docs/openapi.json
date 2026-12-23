@@ -6258,6 +6258,13 @@
      },
      "error": {
       "type": "string"
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Likely mistakes in the query, such as a field that no event has. Missing when there are none."
      }
     },
     "required": [

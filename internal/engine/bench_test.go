@@ -48,7 +48,7 @@ func TestBenchmark(t *testing.T) {
 		t.Skip("set LENS_BENCH_EVENTS, for example to 2000000")
 	}
 	const writers, batch = 8, 1000
-	total -= total % (writers * batch)
+	total -= total % (writers * batch * 10)
 	dir, err := os.MkdirTemp(os.Getenv("LENS_BENCH_DIR"), "lens-bench-")
 	if err != nil {
 		t.Fatal(err)
@@ -56,36 +56,6 @@ func TestBenchmark(t *testing.T) {
 	defer os.RemoveAll(dir)
 	start := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
 	span := 24 * time.Hour
-
-	// Generating and measuring the JSON is not part of any result.
-	events := make([][]core.Event, writers)
-	raw := make([][]int64, writers)
-	var rawBytes, gzBytes atomic.Int64
-	var wg sync.WaitGroup
-	for w := range writers {
-		wg.Go(func() {
-			// Every writer sends a day in order, as a service would, but they overlap.
-			events[w] = newLogGen(uint64(w+1)).events(total/writers, start, span)
-			var gz bytes.Buffer
-			z := gzip.NewWriter(&gz)
-			for b := 0; b < len(events[w]); b += batch {
-				var n int64
-				for i := range events[w][b : b+batch] {
-					line := wire(&events[w][b+i])
-					n += int64(len(line))
-					_, _ = z.Write(line)
-				}
-				raw[w] = append(raw[w], n)
-				rawBytes.Add(n)
-			}
-			_ = z.Close()
-			gzBytes.Add(int64(gz.Len()))
-		})
-	}
-	wg.Wait()
-	runtime.GC()
-	mb := func(n int64) float64 { return float64(n) / 1e6 }
-	fmt.Printf("events %d, NDJSON %.1f MB (%d bytes per event), gzip of the NDJSON %.1f MB\n", total, mb(rawBytes.Load()), rawBytes.Load()/int64(total), mb(gzBytes.Load()))
 
 	opt := testOptions(t, dir)
 	opt.Threads, opt.FlushEvery = 8, time.Minute
@@ -95,30 +65,68 @@ func TestBenchmark(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { e.Close() }()
+
+	// The day comes in ten parts, because all events at once take gigabytes of memory as Go
+	// maps. Generating them and measuring their JSON is not part of any result.
+	const parts = 10
+	gens := make([]*logGen, writers)
+	for w := range gens {
+		gens[w] = newLogGen(uint64(w + 1))
+	}
 	latency := make([][]time.Duration, writers)
-	began := time.Now()
-	for w := range writers {
-		wg.Go(func() {
-			for i := range raw[w] {
-				at := time.Now()
-				if err := e.Append(ctx, web, events[w][i*batch:(i+1)*batch], raw[w][i]); err != nil {
-					t.Error(err)
-					return
+	var rawBytes, gzBytes atomic.Int64
+	var acked, stored time.Duration
+	var wg sync.WaitGroup
+	for p := range parts {
+		events := make([][]core.Event, writers)
+		raw := make([][]int64, writers)
+		for w := range writers {
+			wg.Go(func() {
+				// Every writer sends its events in order, as a service would, but they overlap.
+				events[w] = gens[w].events(total/writers/parts, start.Add(span/parts*time.Duration(p)), span/parts)
+				var gz bytes.Buffer
+				z := gzip.NewWriter(&gz)
+				for b := 0; b < len(events[w]); b += batch {
+					var n int64
+					for i := range events[w][b : b+batch] {
+						line := wire(&events[w][b+i])
+						n += int64(len(line))
+						_, _ = z.Write(line)
+					}
+					raw[w] = append(raw[w], n)
+					rawBytes.Add(n)
 				}
-				latency[w] = append(latency[w], time.Since(at))
-			}
-		})
+				_ = z.Close()
+				gzBytes.Add(int64(gz.Len()))
+			})
+		}
+		wg.Wait()
+		runtime.GC()
+		began := time.Now()
+		for w := range writers {
+			wg.Go(func() {
+				for i := range raw[w] {
+					at := time.Now()
+					if err := e.Append(ctx, web, events[w][i*batch:(i+1)*batch], raw[w][i]); err != nil {
+						t.Error(err)
+						return
+					}
+					latency[w] = append(latency[w], time.Since(at))
+				}
+			})
+		}
+		wg.Wait()
+		acked += time.Since(began)
+		if err := e.flush(ctx, e.datasets[web.ID]); err != nil {
+			t.Fatal(err)
+		}
+		stored += time.Since(began)
 	}
-	wg.Wait()
-	acked := time.Since(began)
-	if err := e.flush(ctx, e.datasets[web.ID]); err != nil {
-		t.Fatal(err)
-	}
-	stored := time.Since(began)
+	mb := func(n int64) float64 { return float64(n) / 1e6 }
+	fmt.Printf("events %d, NDJSON %.1f MB (%d bytes per event), gzip of the NDJSON %.1f MB\n", total, mb(rawBytes.Load()), rawBytes.Load()/int64(total), mb(gzBytes.Load()))
 	all := slices.Concat(latency...)
 	fmt.Printf("ingest: %d writers, %d events per batch: acknowledged %.0f events/s (%.0f MB/s JSON), all in segments %.0f events/s; batch latency p50 %v p99 %v max %v\n",
 		writers, batch, float64(total)/acked.Seconds(), mb(rawBytes.Load())/acked.Seconds(), float64(total)/stored.Seconds(), percentile(all, .5), percentile(all, .99), percentile(all, 1))
-	events = nil
 	runtime.GC()
 
 	size := func(label string) {
@@ -130,7 +138,7 @@ func TestBenchmark(t *testing.T) {
 			label, len(e.datasets[web.ID].segs), mb(st.StoredBytes), float64(st.StoredBytes)/float64(total), float64(rawBytes.Load())/float64(st.StoredBytes))
 	}
 	size("after flushing")
-	began = time.Now()
+	began := time.Now()
 	merges := 0
 	for {
 		ok, err := e.compact(ctx, e.datasets[web.ID], time.Now())

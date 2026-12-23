@@ -184,19 +184,27 @@
   .members :is(th, td):nth-child(3) {
     display: none;
   }
-  .audit :is(tbody, tr, td) {
+  .stacks :is(tbody, tr, td) {
     display: block;
   }
-  .audit thead {
+  .stacks thead {
     display: none;
   }
-  .audit tr {
+  .stacks tr {
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
-  .audit td {
+  .stacks td {
     padding: 0;
     border: 0;
+    text-align: start;
+  }
+  .stacks td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--ink-2);
+  }
+  .stacks .btn {
+    margin-top: 8px;
   }
 }
 .members .select {

@@ -55,7 +55,12 @@ func (e *Engine) prepare(ctx context.Context, ref core.DatasetRef, filter string
 			return s.seg.min < w.end.UnixMicro() && s.seg.max >= w.start.UnixMicro()
 		})
 	})
-	stmt, args := p.SQL(v.from(p))
+	from, err := v.from(p)
+	if err != nil {
+		v.close()
+		return nil, "", nil, err
+	}
+	stmt, args := p.SQL(from)
 	return v, stmt, args, nil
 }
 
@@ -74,7 +79,7 @@ func (v *view) cluster(ctx context.Context, d *drain, sql string, args []any, w 
 		// Choosing by id gives the same sample every time.
 		from += " AND hash(o1) % " + strconv.FormatInt(weight, 10) + " = 0"
 	}
-	rows, err := v.e.db.QueryContext(ctx, "SELECT o0, coalesce(o1, ''), coalesce(o2, ''), coalesce(o3, ''), left(coalesce(o4, ''), 1000)"+from, args...)
+	rows, err := v.e.db.QueryContext(ctx, "SELECT o0, coalesce(o1, ''), coalesce(o2, ''), left(coalesce(o3, ''), 200), left(coalesce(o4, ''), 1000)"+from, args...)
 	if err != nil {
 		return 0, false, err
 	}
@@ -103,7 +108,7 @@ func (e *Engine) Patterns(ctx context.Context, req core.PatternRequest) (*core.P
 	if limit <= 0 {
 		limit = 20
 	}
-	ctx, done, err := e.slot(ctx)
+	ctx, done, err := e.slot(ctx, req.Dataset.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +185,7 @@ func (e *Engine) Compare(ctx context.Context, req core.CompareRequest) (*core.Co
 	if limit <= 0 {
 		limit = 20
 	}
-	ctx, done, err := e.slot(ctx)
+	ctx, done, err := e.slot(ctx, req.Dataset.OrgID)
 	if err != nil {
 		return nil, err
 	}

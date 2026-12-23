@@ -1,5 +1,5 @@
 import { Encoder, type Fields, MAX_EVENT, isError, newId, serialise, text } from './encode.js'
-import { byteLength, env, gzip, hookProcess, isBrowser, later, otelSpan, type Remains, requestContext, shared, untraced, warn } from './runtime.js'
+import { byteLength, convexForbidsSending, env, gzip, hookProcess, inConvex, isBrowser, later, otelSpan, type Remains, requestContext, shared, untraced, warn } from './runtime.js'
 import { version } from './version.js'
 
 export type Level = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'
@@ -68,6 +68,8 @@ interface Item {
 const REQUEST_TIMEOUT = 10_000
 const MAX_TRIES = 5
 const MAX_WAIT = 60_000
+/** So that huge events cannot use up the host's memory while the server is away. */
+const MAX_QUEUE_BYTES = 64_000_000
 /** Browsers allow 64 KB of keepalive bodies in flight per page. */
 export const MAX_KEEPALIVE = 60_000
 
@@ -129,7 +131,7 @@ export class Client {
     this.minimum = LEVELS[(options.level ?? env('LENS_LEVEL') ?? 'trace').toLowerCase() as Level] ?? LEVELS.trace
     this.encoder = new Encoder(options.redact ?? [])
     this.base = options.fields ? this.encoder.fields(options.fields) : {}
-    this.manual = options.manual ?? false
+    this.manual = inConvex() || (options.manual ?? false)
     this.waitUntil = options.waitUntil
     this.fetch = options.fetch
     this.interval = positive(options.flushIntervalMs, 1000)
@@ -161,7 +163,7 @@ export class Client {
 
   /** Queued events plus the batch being sent. */
   get unsent(): number {
-    return this.pending + (this.inflight === undefined ? 0 : this.removed - this.inflight)
+    return this.pending + this.sending.length
   }
 
   record(level: Level, message: unknown, fields: unknown, bound: Scope | undefined, options: { time?: number; context?: boolean } = {}): void {
@@ -209,13 +211,13 @@ export class Client {
   }
 
   push(item: Item): void {
-    if (this.pending >= this.maxQueue) {
-      this.shift()
-      this.lost++
-    }
     this.queue.push(item)
     this.added++
     this.bytes += item.size + 1
+    while (this.pending > this.maxQueue || (this.bytes > MAX_QUEUE_BYTES && this.pending > 1)) {
+      this.shift()
+      this.lost++
+    }
     if (this.manual) return
     if (this.pending === 1) {
       shared.clients.add(this)
@@ -336,6 +338,11 @@ export class Client {
   /** Settles when every event recorded before the call is delivered or given up. */
   async flush(timeoutMs?: number): Promise<void> {
     if (!this.sends || this.closed) return
+    if (inConvex() && (await convexForbidsSending())) {
+      if (this.pending) this.warnOnce('convex', 'Convex queries and mutations cannot send. The events are printed instead. See convexLens for mutations.')
+      this.printQueue()
+      return
+    }
     let work: Promise<void>
     if (this.manual) {
       work = this.drainHere()
@@ -363,7 +370,7 @@ export class Client {
       await this.flush(timeoutMs)
       this.closed = true
       if (this.sends && this.unsent) this.giveUp(this.unsent)
-      clearTimeout(this.timer)
+      if (this.timer) clearTimeout(this.timer)
       this.stopped = true
       for (const cancel of this.cancel) cancel()
       shared.clients.delete(this)
@@ -386,6 +393,14 @@ export class Client {
       if (!send(lines.join('\n'), this.url, this.headers)) this.lost += lines.length
     }
     this.release()
+  }
+
+  /** The way out for events that cannot be sent from here. */
+  printQueue(): void {
+    while (this.pending) {
+      const { line } = this.shift()
+      if (!this.print) shared.console.log(line)
+    }
   }
 
   /** What a dying process still has to send. A batch in flight is included: it keeps its ids. */
@@ -411,7 +426,7 @@ export class Client {
         this.lost += lost
         return
       }
-      if (attempt === MAX_TRIES - 1) break
+      if (attempt === MAX_TRIES - 1 || this.stopped) break
       const backoff = Math.min(30_000, this.retryBase * 2 ** attempt) * (0.5 + Math.random() / 2)
       await this.sleep(outcome ?? backoff)
     }
@@ -450,11 +465,9 @@ export class Client {
       }
       if (res.status === 408 || res.status === 429 || res.status >= 500) return retryAfter(res.headers.get('Retry-After'))
       const why =
-        res.status === 401 || res.status === 403
-          ? 'The token is not valid for this dataset.'
-          : res.status >= 400
-            ? errorText(reply)
-            : 'The server redirected. Check the url.'
+        res.status < 400
+          ? 'The server redirected. Check the url.'
+          : errorText(reply) || (res.status === 401 || res.status === 403 ? 'The token is not valid for this dataset.' : '')
       this.warnOnce('refused', `${this.url} refused events with status ${res.status}. ${why} They were dropped.`)
       return 'refused'
     } catch {
@@ -509,6 +522,7 @@ export class Client {
   }
 
   private printEvent(event: Fields): void {
+    if (shared.captured) return
     const level = event.level as Level
     const out = shared.console[level === 'fatal' || level === 'error' ? 'error' : level === 'warn' ? 'warn' : level === 'info' ? 'info' : 'debug']
     out(this.print === 'json' ? JSON.stringify(event) : pretty(event))

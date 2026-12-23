@@ -163,6 +163,21 @@ func TestQuery(t *testing.T) {
 	f.contains(f.err.String(), "More rows matched")
 }
 
+// The first thing people run. The message has to be readable next to ids and attributes.
+func TestWholeEventsShowTheirMessage(t *testing.T) {
+	f := setup(t)
+	const message = "charge failed for ord_06e3a958: provider timed out"
+	f.mux.HandleFunc("POST /v1/query", reply(200, `{"columns":[{"name":"_time","type":"datetime"},{"name":"_id","type":"string"},{"name":"level","type":"string"},{"name":"service","type":"string"},{"name":"message","type":"string"},{"name":"trace_id","type":"string"},{"name":"span_id","type":"string"},{"name":"attrs","type":"dynamic"}],
+		"rows":[["2026-01-02T03:04:05.678Z","06ha5vzys1ps40m2hvehfdae1c","error","payments","`+message+`","4ed0a8aec81cfa87da8d6dbd1503ad45","6de3688e32519607",{"duration_ms":3000,"region":"eu-west"}]]}`))
+	f.app.outTTY = true
+	f.run(0, "query", "['web']")
+	f.contains(f.out.String(), "error  payments  "+message)
+	f.contains(f.err.String(), "--json has them")
+	f.app.json = true
+	f.run(0, "query", "['web']", "--json")
+	f.contains(f.out.String(), "4ed0a8aec81cfa87da8d6dbd1503ad45")
+}
+
 func TestQueryErrorPointsAtTheMistake(t *testing.T) {
 	f := setup(t)
 	f.mux.HandleFunc("POST /v1/query", reply(400, `{"error":{"code":"syntax","message":"unknown operator wher","hint":"did you mean where?","position":10}}`))

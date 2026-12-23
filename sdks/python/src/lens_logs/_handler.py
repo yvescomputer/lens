@@ -137,6 +137,8 @@ def configure(
     root = logging.getLogger()
     for name in ("", *SERVERS):
         logger = logging.getLogger(name) if name else root
+        if name and not logger.handlers and not logger.propagate:
+            continue  # turned off, for example by uvicorn's --no-access-log
         for handler in list(logger.handlers):
             if isinstance(handler, LensHandler) or (console and _prints(handler)):
                 logger.removeHandler(handler)

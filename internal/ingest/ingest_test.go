@@ -214,7 +214,7 @@ func TestCompression(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return Decompress(r, wire)
+		return Decompress(r, wire, MaxRaw)
 	}
 	want := []byte(strings.Repeat(`{"a":1}`, 1000))
 	for _, enc := range []string{"gzip", "zstd"} {
@@ -365,5 +365,22 @@ func TestOTLPResponses(t *testing.T) {
 	WriteOTLPError(w, false, core.Errorf(401, "unauthorized", "No token.", "Send one."))
 	if w.Code != 401 || w.Body.String() != `{"code":16,"message":"No token. Send one."}` {
 		t.Error(w.Code, w.Body.String())
+	}
+}
+
+// TestLongNestedNames sends events that would be stored at many times their size, because every
+// value carries its whole path.
+func TestLongNestedNames(t *testing.T) {
+	event := func(name string, values int) string {
+		var b strings.Builder
+		b.WriteString(`{"message":"m","` + name + `":{"` + name + `":{"v":0`)
+		for i := range values {
+			fmt.Fprintf(&b, `,"%x":1`, i)
+		}
+		return b.String() + "}}}"
+	}
+	res, err := JSON([]byte(event(strings.Repeat("n", 250), 5000)+"\n"+event("kubernetes_labels", 5000)), Options{Now: time.Now()})
+	if err != nil || len(res.Events) != 1 || len(res.Failures) != 1 || res.Failures[0].Index != 0 {
+		t.Fatal(len(res.Events), res.Failures, err)
 	}
 }

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/yvescomputer/lens/internal/lql"
 )
@@ -43,19 +42,15 @@ func (d *dataset) names() *schema {
 			s.names = append(s.names, name)
 		}
 		// Every place where the path has a dot, whether nesting or inside a key, is a prefix.
-		for i := range len(p) {
-			rel := ""
-			switch {
-			case p[i] == '.':
-				rel = p[i+1:]
-			case strings.HasPrefix(p[i:], "^1"):
-				rel = p[i+2:]
-			default:
-				continue
+		at := 0 // where name is when p is at i
+		for i := 0; i < len(p); i, at = i+1, at+1 {
+			if p[i] == '^' && i+1 < len(p) && p[i+1] != '.' { // an escape is one character of the name
+				i++
 			}
-			prefix := queryName(p[:i])
-			if len(s.children[prefix]) < maxObjectFields {
-				s.children[prefix] = append(s.children[prefix], child{p, rel})
+			if name[at] == '.' {
+				if prefix := name[:at]; len(s.children[prefix]) < maxObjectFields {
+					s.children[prefix] = append(s.children[prefix], child{p, p[i+1:]})
+				}
 			}
 		}
 	}

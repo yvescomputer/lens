@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Dataset } from '../api'
+import { api, ApiError, type Dataset } from '../api'
 import { Loupe } from '../brand'
 import { exploreLink } from '../explore/state'
 import { bytes, count, plural } from '../lib/format'
@@ -88,7 +88,7 @@ function New({ onClose }: { onClose: () => void }) {
 function One({ name }: { name: string }) {
   useTitle(name)
   const { manages } = useSession()
-  const d = useLoad(name, async (s) => (await api.datasets(s)).find((x) => x.name === name) ?? Promise.reject(new Error(`There is no dataset named ${name}.`)))
+  const d = useLoad(name, async (s) => (await api.datasets(s)).find((x) => x.name === name) ?? Promise.reject(new ApiError(404, 'dataset_not_found', `There is no dataset named ${name}.`)))
   const fields = useLoad(name, (s) => api.fields(name, s))
   const [removing, setRemoving] = useState(false)
   const save = useAction(async (v: Record<string, string>) => {
@@ -100,7 +100,7 @@ function One({ name }: { name: string }) {
     await api.deleteDataset(name)
     navigate('/app/datasets')
   })
-  if (d.error) return <div className="page"><Problem error={d.error} /></div>
+  if (d.error) return <div className="page"><p><A className="crumb" href="/app/datasets">Datasets</A></p><Problem error={d.error} /></div>
   if (!d.data) return null
   const s = d.data.stats
   return (

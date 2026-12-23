@@ -23,9 +23,9 @@ impl Logger {
     /// span's name). Without a token the layer does nothing, so that it can sit next to a console layer.
     ///
     /// ```no_run
-    /// use tracing_subscriber::prelude::*;
+    /// use tracing_subscriber::{filter::LevelFilter, prelude::*};
     /// let log = lens_logs::Logger::from_env();
-    /// tracing_subscriber::registry().with(log.layer()).init();
+    /// tracing_subscriber::registry().with(LevelFilter::INFO).with(log.layer()).init();
     /// tracing::info!(user_id = 42, "user signed in");
     /// log.close();
     /// ```

@@ -8,8 +8,11 @@ import (
 	"time"
 )
 
+const eraseAgain = 10 * time.Minute
+
 // processDeletions erases the data of deleted orgs. The list is in the database, so a crash or
-// a failing callback only delays it.
+// a failing callback only delays it. Every org is erased twice, at once and after eraseAgain:
+// a request that was running when the org was deleted may have written something in between.
 func (s *Service) processDeletions(ctx context.Context) error {
 	if s.cfg.OnOrgDeleted == nil {
 		return nil
@@ -25,7 +28,7 @@ func (s *Service) processDeletions(ctx context.Context) error {
 			err = s.cfg.Keys.Destroy(ctx, org)
 		}
 		if err == nil {
-			_, err = s.db.ExecContext(ctx, `DELETE FROM org_deletions WHERE org_id=?`, org)
+			_, err = s.db.ExecContext(ctx, `DELETE FROM org_deletions WHERE org_id=? AND created_at<=?`, org, s.nowMS()-eraseAgain.Milliseconds())
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("org %s: %w", org, err))
@@ -53,7 +56,7 @@ func (s *Service) cleanup(ctx context.Context) error {
 	s.limits.sweep()
 	now := s.cfg.Now()
 	at := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
-	errs := []error{s.processDeletions(ctx)}
+	errs := []error{s.processDeletions(ctx), s.trimAudit(ctx)}
 	for _, q := range []struct {
 		sql  string
 		args []any

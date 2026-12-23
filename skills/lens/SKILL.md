@@ -60,7 +60,7 @@ Errors name the position and suggest a fix. Full reference: `lql_reference`, or 
 ## Add logging to a project
 
 1. Use the SDK for the language. Read its page first, because packages install from the repository for now: https://lens.yves.computer/docs/javascript.md (also `python`, `go`, `rust`, `swift`, `ruby`, `java`, `php`, `dotnet`, `elixir`, `http`, `opentelemetry`).
-2. Configure with environment variables: `LENS_TOKEN`, `LENS_DATASET`, `LENS_SERVICE`, `LENS_ENV`. Never put a token into code or commit it. Without a token the SDKs log to the console only, so tests need no setup.
+2. Configure with environment variables: `LENS_TOKEN`, `LENS_DATASET`, `LENS_SERVICE`, `LENS_ENV`, and `LENS_URL` if the server is not `lens.yves.computer`. Never put a token into code or commit it. Without a token the SDKs log to the console only, so tests need no setup.
 3. Keep the message constant and put what varies into fields. `log.error("payment failed", {order_id, provider, duration_ms})` can be counted and grouped, `"payment 8231 failed"` cannot.
 4. Log one event per unit of work with its duration and result, pass errors as error objects, and carry `trace_id` across services.
 5. Do not log passwords, tokens or full request bodies.

@@ -42,6 +42,7 @@ const (
 	maxMessage    = 600
 	histoBuckets  = 24
 	maxGroupSize  = 200
+	maxClusters   = 20_000 // after these, only the number of tokens tells groups apart
 	noMessageName = "(no message)"
 )
 
@@ -51,7 +52,7 @@ func newDrain() *drain { return &drain{groups: map[groupKey][]*cluster{}} }
 func (d *drain) add(message string) *cluster {
 	tokens := tokenize(message)
 	key := groupKey{len(tokens), tokens[0]}
-	if strings.Contains(key.first, wildcard) {
+	if strings.Contains(key.first, wildcard) || len(d.all) >= maxClusters && d.groups[key] == nil {
 		key.first = wildcard
 	}
 	group := d.groups[key]

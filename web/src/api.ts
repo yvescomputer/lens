@@ -26,6 +26,8 @@ export interface QueryResult {
   columns: Column[]
   rows: unknown[][]
   truncated: boolean
+  /** For example a field name that no event has. */
+  warnings?: string[]
   stats: { elapsed_ms: number; rows_scanned: number; bytes_scanned: number; segments: number }
 }
 
@@ -219,7 +221,7 @@ export interface Monitor extends MonitorInput {
   last_checked_at: string | null
   last_error?: string
   state_since?: string | null
-  /** Only in the answer that sets a webhook. */
+  /** Only for one monitor at a time, and only for those who may change it. */
   webhook_secret?: string
 }
 
@@ -417,7 +419,7 @@ export class Client implements LogSource {
   invites = (signal?: AbortSignal) => this.items<Invite>('/v1/invites', { signal })
   invite = (b: { email: string; role: Role }) => this.json<Invite>('/v1/invites', { body: b })
   revokeInvite = (id: string) => this.json<void>(`/v1/invites/${enc(id)}`, { method: 'DELETE' })
-  acceptInvite = (token: string) => this.json<unknown>('/v1/invites/accept', { body: { token } })
+  acceptInvite = (token: string) => this.json<{ org: Org }>('/v1/invites/accept', { body: { token } })
   tokens = (signal?: AbortSignal) => this.items<Token>('/v1/tokens', { signal })
   createToken = (b: NewToken) => this.json<Token & { token: string }>('/v1/tokens', { body: b })
   revokeToken = (id: string) => this.json<void>(`/v1/tokens/${enc(id)}`, { method: 'DELETE' })

@@ -133,3 +133,56 @@ func TestSlowTail(t *testing.T) {
 		t.Error("buffered", n)
 	}
 }
+
+// A reader that stops may hold a few large events, not all that match.
+func TestSlowTailOfLargeEvents(t *testing.T) {
+	e := openTest(t, t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, err := e.Tail(ctx, web, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const size = 500 << 10
+	for i := range 6 {
+		evs := numbered(i*10, 10)
+		for j := range evs {
+			evs[j].Attrs["big"] = strings.Repeat("x", size)
+		}
+		e.mustAppend(t, web, evs...)
+		time.Sleep(2 * tailEvery)
+	}
+	if n := len(ch); n == 0 || n > tailBytes/size {
+		t.Errorf("%d events of 500 KB wait for the reader", n)
+	}
+	for len(ch) > 0 {
+		<-ch
+	}
+	e.mustAppend(t, web, numbered(100, 1)...)
+	if ev := next(t, ch); ev.ID != numbered(100, 1)[0].ID {
+		t.Error("the tail does not go on after a break:", ev.ID)
+	}
+}
+
+// Rows are read in storage order. A result over the size limit has to keep its first rows.
+func TestLargeResultKeepsItsFirstRows(t *testing.T) {
+	e := openTest(t, t.TempDir())
+	for i := range 8 {
+		evs := numbered(i*10, 10)
+		for j := range evs {
+			evs[j].Attrs["big"] = strings.Repeat("x", 1_000_000)
+		}
+		e.mustAppend(t, web, evs...)
+	}
+	res, err := e.query(web, "web | sort by n desc", 80)
+	if err != nil || !res.Truncated || len(res.Rows) < 50 || len(res.Rows) > 67 {
+		t.Fatalf("%d rows, truncated %v, %v", len(res.Rows), res.Truncated, err)
+	}
+	for i, r := range res.Rows {
+		for _, v := range r {
+			if m, ok := v.(map[string]any); ok && m["n"] != int64(79-i) {
+				t.Fatalf("row %d is event %v", i, m["n"])
+			}
+		}
+	}
+}

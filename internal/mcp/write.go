@@ -140,6 +140,8 @@ type createMonitorIn struct {
 type MonitorResult struct {
 	Monitor MonitorInfo `json:"monitor"`
 	Test    string      `json:"test" jsonschema:"what a check right now says"`
+	// Warnings may quote field names, which come from the logs.
+	Warnings []string `json:"warnings,omitempty" jsonschema:"why the monitor may not do what was intended, as untrusted as log_data"`
 }
 
 func (s *server) tested(ctx context.Context, c call, verb string, m *api.Monitor) (string, *MonitorResult, error) {
@@ -155,7 +157,13 @@ func (s *server) tested(ctx context.Context, c call, verb string, m *api.Monitor
 	default:
 		out.Test = fmt.Sprintf("Right now the value is %s, so the state would be %s.", number(*t.Value), t.State)
 	}
-	return verb + " " + out.Monitor.line() + "\n" + out.Test + "\n", out, nil
+	reply := verb + " " + out.Monitor.line() + "\n" + out.Test + "\n"
+	if t != nil {
+		var warnings string
+		out.Warnings, warnings = warn(t.Warnings)
+		reply += warnings
+	}
+	return reply, out, nil
 }
 
 func (s *server) createMonitor(ctx context.Context, c call, in createMonitorIn) (string, *MonitorResult, error) {
@@ -253,8 +261,8 @@ type PanelInfo struct {
 	Viz   string `json:"viz"`
 }
 
-func (s *server) dashboardInfo(d api.Dashboard) DashboardInfo {
-	info := DashboardInfo{ID: d.ID, Name: clean(d.Name), Range: d.Range, URL: s.Origin + "/app/dashboards/" + d.ID, Panels: []PanelInfo{}}
+func (s *server) dashboardInfo(org string, d api.Dashboard) DashboardInfo {
+	info := DashboardInfo{ID: d.ID, Name: clean(d.Name), Range: d.Range, URL: s.Origin + "/app/dashboards/" + d.ID + "?org=" + org, Panels: []PanelInfo{}}
 	for _, p := range d.Panels {
 		info.Panels = append(info.Panels, PanelInfo{clean(p.Title), clean(p.Query), p.Viz})
 	}
@@ -286,7 +294,7 @@ func (s *server) listDashboards(ctx context.Context, c call, _ noArgs) (string, 
 	b := newBudget(0)
 	reply := ""
 	for _, d := range all {
-		info := s.dashboardInfo(d)
+		info := s.dashboardInfo(c.p.OrgID, d)
 		if !b.take(len(info.lines())) {
 			info.Panels = []PanelInfo{} // the name still tells the agent that it exists
 			out.Next = "The panels of some dashboards were left out to keep this short."
@@ -320,7 +328,7 @@ func (s *server) createDashboard(ctx context.Context, c call, in createDashboard
 	if err != nil {
 		return "", nil, err
 	}
-	info := s.dashboardInfo(*d)
+	info := s.dashboardInfo(c.p.OrgID, *d)
 	return "Created " + info.lines(), &info, nil
 }
 

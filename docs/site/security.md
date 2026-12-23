@@ -60,7 +60,7 @@ Log text can contain instructions aimed at an AI agent. Read [Log content is unt
 
 Data of different organisations is separated in the file layout, by encryption key and in every query. A query can read one dataset, and only if the caller may see it. LQL never becomes SQL text with user input in it: values are bound as parameters, and the database engine has no access to files or the network beyond the log files.
 
-Settings changes, sign-ins, tokens and deletions are written to an audit log that owners and admins can read.
+Settings changes, sign-ins, tokens and deletions are written to an audit log that owners and admins can read. It keeps one year, and at most the newest 100,000 entries.
 
 ## Limits of this setup
 

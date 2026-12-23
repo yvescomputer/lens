@@ -4,9 +4,11 @@ Structured logs for [Lens](https://github.com/yvescomputer/lens). A `:logger` ha
 
 ## Start in 60 seconds
 
+The package is not on Hex yet, so take it from the repository:
+
 ```elixir
 # mix.exs
-{:lens_logs, "~> 0.1"}
+{:lens_logs, git: "https://github.com/yvescomputer/lens.git", sparse: "sdks/elixir"}
 ```
 
 ```elixir

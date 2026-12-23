@@ -108,7 +108,10 @@ func (s *Service) mail(m *Monitor, kind string, value *float64, to string) core.
 	}
 }
 
-func (s *Service) link(m *Monitor) string { return s.origin + "/app/monitors/" + m.ID }
+// The reader may have another of their orgs open, so the link says which one it is.
+func (s *Service) link(m *Monitor) string {
+	return s.origin + "/app/monitors/" + m.ID + "?org=" + m.OrgID
+}
 
 type payload struct {
 	ID      string         `json:"id"`

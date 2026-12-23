@@ -53,6 +53,8 @@ The filter applies to the console and to Lens. Without one, libraries such as HT
 
 Each event carries its own fields, those of the spans around it, its `target`, and `span`, the name of the innermost span. Spans themselves are not sent.
 
+Loggers for the `log` crate, such as `env_logger`, must keep `ureq_proto` above trace. At trace it prints whole requests, with the token.
+
 The global subscriber is never dropped. Call `log.close()` at the end of `main`, or the last second of logs is lost. Without a token the layer does nothing, so keep a console layer next to it.
 
 `tracing` support is a default feature. For the direct API alone, add `--no-default-features`.

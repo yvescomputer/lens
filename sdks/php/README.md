@@ -4,8 +4,27 @@ Structured logs for [Lens](https://github.com/yvescomputer/lens). A PSR-3 logger
 
 ## Start in 60 seconds
 
+The package is not on Packagist yet, so tell Composer where it is in your `composer.json`:
+
+```json
+{
+  "repositories": [
+    {
+      "type": "package",
+      "package": {
+        "name": "yvescomputer/lens",
+        "version": "0.1.0",
+        "dist": { "type": "zip", "url": "https://github.com/yvescomputer/lens/archive/refs/heads/main.zip" },
+        "require": { "php": ">=8.2", "ext-curl": "*", "ext-json": "*", "ext-zlib": "*", "psr/log": "^2.0 || ^3.0" },
+        "autoload": { "psr-4": { "YvesComputer\\Lens\\": "sdks/php/src/" } }
+      }
+    }
+  ]
+}
+```
+
 ```sh
-composer require yvescomputer/lens
+composer require yvescomputer/lens:0.1.0
 export LENS_TOKEN=lens_...
 ```
 

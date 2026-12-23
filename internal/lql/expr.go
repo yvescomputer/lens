@@ -16,7 +16,8 @@ var Macros = []string{
 	`CREATE MACRO lens_finite(x) AS CASE WHEN isfinite(x) THEN x END`,
 	`CREATE MACRO lens_real(x) AS CASE WHEN NOT isfinite(x) THEN NULL WHEN x = trunc(x) AND abs(x) < 9007199254740992 THEN CAST(CAST(x AS BIGINT) AS VARCHAR) ELSE CAST(to_json(x) AS VARCHAR) END`,
 	`CREATE MACRO lens_text(j) AS json_extract_string(j, '$')`,
-	`CREATE MACRO lens_num(s) AS CASE WHEN isfinite(TRY_CAST(s AS DOUBLE)) THEN TRY_CAST(s AS DOUBLE) END`,
+	// DuckDB reads 1_000 as 1000, but text like that is a name.
+	`CREATE MACRO lens_num(s) AS CASE WHEN isfinite(TRY_CAST(replace(s, '_', '?') AS DOUBLE)) THEN TRY_CAST(replace(s, '_', '?') AS DOUBLE) END`,
 	`CREATE MACRO lens_bool(s) AS CASE lower(s) WHEN 'true' THEN true WHEN 'false' THEN false END`,
 	`CREATE MACRO lens_time(s) AS CASE WHEN isfinite(TRY_CAST(s AS TIMESTAMPTZ)) THEN CAST(TRY_CAST(s AS TIMESTAMPTZ) AS TIMESTAMP) END`,
 	`CREATE MACRO lens_iso(t) AS strftime(t, '%Y-%m-%dT%H:%M:%S.%fZ')`,
@@ -24,8 +25,9 @@ var Macros = []string{
 }
 
 const (
+	maxRegexes = 100
 	maxExprSQL = 32 << 10  // of one expression, macros expanded
-	maxPlanSQL = 384 << 10 // of the whole query
+	maxPlanSQL = 128 << 10 // of the whole query; every part of an expression takes some 30 KB of memory per thread
 )
 
 // copies says how often DuckDB repeats an argument when it expands a macro. Nested macros
@@ -208,9 +210,10 @@ func EscapePointer(key string) string {
 
 func (c *compiler) warnUnknown(name string) {
 	names := slices.Clone(c.opt.Schema.Names())
-	if len(names) == 0 || len(c.plan.Warnings) >= 5 {
-		return
+	if len(names) == 0 || len(c.unknown) >= 5 || slices.Contains(c.unknown, name) {
+		return // a few are enough, and comparing with every name takes milliseconds
 	}
+	c.unknown = append(c.unknown, name)
 	for _, core := range CoreColumns {
 		names = append(names, core.Name)
 	}
@@ -218,9 +221,7 @@ func (c *compiler) warnUnknown(name string) {
 	if s := closest(name, names); s != "" {
 		w += " Did you mean `" + s + "`?"
 	}
-	if !slices.Contains(c.plan.Warnings, w) {
-		c.plan.Warnings = append(c.plan.Warnings, w)
-	}
+	c.plan.Warnings = append(c.plan.Warnings, w)
 }
 
 func (c *compiler) member(v val, path []step, pos int) val {
@@ -476,24 +477,45 @@ func (c *compiler) textMatch(op string, l, r val, pos int) string {
 	}
 	if op == "matches regex" {
 		checkRegex(text, pos)
-		return "regexp_matches(" + s + ", " + c.param(text) + ")"
+		return "regexp_matches(" + s + ", " + c.regex(text) + ")"
 	}
-	pat := quoteRegex(text)
 	if text == "" {
 		return "(" + s + " IS NOT NULL)"
 	}
-	const edge = `[^\pL\pN]`
-	if first, _ := utf8.DecodeRuneInString(text); isWordRune(first) {
-		pat = "(?:^|" + edge + ")" + pat
-	}
-	if last, _ := utf8.DecodeLastRuneInString(text); isWordRune(last) {
-		pat += "(?:$|" + edge + ")"
-	}
+	pat := wordRegex(quoteRegex(text), wordEdges(text))
 	if op == "has_cs" {
-		return "(contains(" + s + ", " + c.param(text) + ") AND regexp_matches(" + s + ", " + c.param(pat) + "))"
+		return "(contains(" + s + ", " + c.param(text) + ") AND regexp_matches(" + s + ", " + c.regex(pat) + "))"
 	}
 	// The substring test is much cheaper and rules out most rows.
-	return "(contains(lower(" + s + "), lower(" + c.param(text) + ")) AND regexp_matches(" + s + ", " + c.param("(?i)"+pat) + "))"
+	return "(contains(lower(" + s + "), lower(" + c.param(text) + ")) AND regexp_matches(" + s + ", " + c.regex("(?i)"+pat) + "))"
+}
+
+// wordEdges tells on which sides of text a word must end: where it starts or ends with a
+// letter or digit.
+func wordEdges(text string) [2]bool {
+	first, _ := utf8.DecodeRuneInString(text)
+	last, _ := utf8.DecodeLastRuneInString(text)
+	return [2]bool{isWordRune(first), isWordRune(last)}
+}
+
+func wordRegex(pat string, edges [2]bool) string {
+	const edge = `[^\pL\pN]`
+	if edges[0] {
+		pat = "(?:^|" + edge + ")" + pat
+	}
+	if edges[1] {
+		pat += "(?:$|" + edge + ")"
+	}
+	return pat
+}
+
+// regex is a parameter that DuckDB compiles as a regular expression. Every one takes up to a
+// few megabytes per thread, outside DuckDB's memory limit.
+func (c *compiler) regex(pat string) string {
+	if c.regexes++; c.regexes > maxRegexes {
+		fail(0, "Join patterns with |, as in matches regex \"a|b\", or put words into one has_any.", "A query can have at most %d regular expressions and has conditions.", maxRegexes)
+	}
+	return c.param(pat)
 }
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
@@ -514,9 +536,20 @@ func constantText(l *literal) string {
 
 func (c *compiler) hasList(x hasList) val {
 	l := c.expr(x.x)
-	parts := make([]string, len(x.list))
-	for i, y := range x.list {
-		parts[i] = c.textMatch("has", l, c.expr(y), y.position())
+	var parts []string
+	many := map[[2]bool][]string{} // words of a long has_any, tested together
+	for _, y := range x.list {
+		r := c.expr(y)
+		if !x.all && len(x.list) > 8 && r.lit != nil && r.t == String && r.lit.s != "" {
+			many[wordEdges(r.lit.s)] = append(many[wordEdges(r.lit.s)], quoteRegex(r.lit.s))
+			continue
+		}
+		parts = append(parts, c.textMatch("has", l, r, y.position()))
+	}
+	for _, edges := range [][2]bool{{true, true}, {true, false}, {false, true}, {false, false}} {
+		if words := many[edges]; words != nil {
+			parts = append(parts, "regexp_matches("+c.text(l)+", "+c.regex("(?i)"+wordRegex("(?:"+strings.Join(words, "|")+")", edges))+")")
+		}
 	}
 	glue := " OR "
 	if x.all {
@@ -620,6 +653,12 @@ func (c *compiler) compare(op string, l, r val, pos int) string {
 		}
 		return sql(c.value(l), c.value(r))
 	case is(Bool):
+		if v := r.lit; v != nil {
+			text := constantText(v)
+			if v.t != Bool && !slices.Contains([]string{"0", "1", "true", "false"}, strings.ToLower(text)) {
+				fail(pos, "Compare it with true or false.", "This value is true or false, but %s is not.", strconv.Quote(short(text)))
+			}
+		}
 		return sql(c.boolean(l), c.boolean(r))
 	case is(Long) || is(Real):
 		for _, v := range []val{l, r} {

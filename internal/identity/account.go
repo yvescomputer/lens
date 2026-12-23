@@ -104,7 +104,12 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request, a *acto
 	if err != nil {
 		return err
 	}
-	if err := s.db.Tx(ctx, func(tx *sql.Tx) error { return s.setPassword(ctx, tx, a.UserID, hash, a.session.id) }); err != nil {
+	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := a.stillSignedIn(ctx, tx); err != nil {
+			return err
+		}
+		return s.setPassword(ctx, tx, a.UserID, hash, a.session.id)
+	}); err != nil {
 		return err
 	}
 	if err := s.rotate(w, r, a); err != nil {
@@ -167,6 +172,9 @@ func (s *Service) enable2FA(w http.ResponseWriter, r *http.Request, a *actor) er
 	}
 	var codes []string
 	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := a.stillSignedIn(ctx, tx); err != nil {
+			return err
+		}
 		// Storing the step means the code just typed cannot be used again to sign in.
 		done, err := changed(ctx, tx, `UPDATE users SET totp_secret=totp_pending, totp_pending=NULL, totp_last_step=? WHERE id=? AND totp_secret IS NULL AND totp_pending=?`, step, a.UserID, sealed)
 		if err != nil {
@@ -197,6 +205,9 @@ func (s *Service) disable2FA(w http.ResponseWriter, r *http.Request, a *actor) e
 		return err
 	}
 	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := a.stillSignedIn(ctx, tx); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE users SET totp_secret=NULL, totp_pending=NULL WHERE id=?`, a.UserID); err != nil {
 			return err
 		}
@@ -224,6 +235,9 @@ func (s *Service) newRecoveryCodes(w http.ResponseWriter, r *http.Request, a *ac
 	}
 	var codes []string
 	if err := s.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		if err := a.stillSignedIn(ctx, tx); err != nil {
+			return err
+		}
 		codes, err = s.replaceRecoveryCodes(ctx, tx, a.UserID)
 		return err
 	}); err != nil {
@@ -288,6 +302,9 @@ func (s *Service) deleteMe(w http.ResponseWriter, r *http.Request, a *actor) err
 	}
 	var gone, left []string
 	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := a.stillSignedIn(ctx, tx); err != nil {
+			return err
+		}
 		var err error
 		text := func(rows *sql.Rows, v *string) error { return rows.Scan(v) }
 		if gone, err = collect(ctx, tx, text, `SELECT org_id FROM members m WHERE user_id=? AND role='owner'

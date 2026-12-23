@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"mime"
@@ -29,62 +30,169 @@ func IsProtobuf(r *http.Request) bool {
 	return mt == "application/x-protobuf" || mt == "application/protobuf"
 }
 
-// OTLPLogs parses an ExportLogsServiceRequest. LogsData has the same wire format and needs no gRPC code.
+// OTLPLogs parses an ExportLogsServiceRequest.
 func OTLPLogs(body []byte, protobuf bool, opt Options) (Result, error) {
-	var req logspb.LogsData
-	if err := decodeOTLP(body, protobuf, &req); err != nil {
-		return Result{}, err
-	}
-	var res Result
-	i := 0
-	for _, rl := range req.ResourceLogs {
-		service, resource := resourceAttrs(rl.Resource)
-		for _, sl := range rl.ScopeLogs {
-			for _, rec := range sl.LogRecords {
-				if i == MaxEvents {
-					return res, tooMany()
-				}
-				if rec != nil {
-					e, err := logEvent(rec, opt)
-					if err == nil {
-						err = finish(&e, service, resource, sl.GetScope().GetName())
-					}
-					res.add(i, e, err)
-				}
-				i++
-			}
-		}
-	}
-	return res, nil
+	return export(body, protobuf, opt, []part{{1, "resourceLogs", "resource_logs"}, {2, "scopeLogs", "scope_logs"}, {2, "logRecords", "log_records"}}, logEvent)
 }
 
 // OTLPTraces parses an ExportTraceServiceRequest. Every span becomes one event with kind "span".
 func OTLPTraces(body []byte, protobuf bool, opt Options) (Result, error) {
-	var req tracepb.TracesData
-	if err := decodeOTLP(body, protobuf, &req); err != nil {
-		return Result{}, err
+	return export(body, protobuf, opt, []part{{1, "resourceSpans", "resource_spans"}, {2, "scopeSpans", "scope_spans"}, {2, "spans", "spans"}}, spanEvent)
+}
+
+// part is a field that holds messages, by its number and its two JSON names.
+type part struct {
+	number       protowire.Number
+	name, legacy string
+}
+
+// export walks resources, scopes and records and decodes one record at a time. Decoding the whole
+// request first would let a few kilobytes of compressed empty records take gigabytes of memory.
+func export[M any, P interface {
+	*M
+	proto.Message
+}](body []byte, protobuf bool, opt Options, path []part, event func(P, Options) (core.Event, error)) (Result, error) {
+	each, read := eachJSON, readJSON
+	if protobuf {
+		each, read = eachProto, proto.Unmarshal
 	}
 	var res Result
 	i := 0
-	for _, rs := range req.ResourceSpans {
-		service, resource := resourceAttrs(rs.Resource)
-		for _, ss := range rs.ScopeSpans {
-			for _, span := range ss.Spans {
-				if i == MaxEvents {
-					return res, tooMany()
+	err := each(body, path[0], func(group []byte) error {
+		var rp resourcepb.Resource
+		large := false
+		err := each(group, part{1, "resource", ""}, func(raw []byte) error {
+			if large = len(raw) > MaxEvent; large {
+				return nil
+			}
+			return read(raw, &rp)
+		})
+		if err != nil {
+			return err
+		}
+		service, resource := resourceAttrs(&rp)
+		return each(group, path[1], func(group []byte) error {
+			var scope commonpb.InstrumentationScope
+			large := large
+			err := each(group, part{1, "scope", ""}, func(raw []byte) error {
+				if len(raw) > MaxEvent {
+					large = true
+					return nil
 				}
-				if span != nil {
-					e, err := spanEvent(span, opt)
-					if err == nil {
-						err = finish(&e, service, resource, ss.GetScope().GetName())
-					}
-					res.add(i, e, err)
+				return read(raw, &scope)
+			})
+			if err != nil {
+				return err
+			}
+			return each(group, path[2], func(raw []byte) error {
+				if i == MaxEvents {
+					return tooMany()
 				}
 				i++
+				if large || len(raw) > MaxEvent {
+					return res.add(i-1, core.Event{}, errTooBig)
+				}
+				rec := P(new(M))
+				if err := read(raw, rec); err != nil {
+					return err
+				}
+				e, err := event(rec, opt)
+				if err == nil {
+					var n int
+					n, err = finish(&e, service, resource, scope.GetName())
+					if res.Size += n; res.Size > MaxRaw {
+						return core.Errorf(413, "body_too_large", "The events are larger than 50 MB once each of them has the attributes of its resource.", "Send smaller batches, or fewer resource attributes.")
+					}
+				}
+				return res.add(i-1, e, err)
+			})
+		})
+	})
+	var known *core.Error
+	if err != nil && !errors.As(err, &known) {
+		format := "JSON"
+		if protobuf {
+			format = "protobuf"
+		}
+		return Result{}, core.Errorf(400, "invalid_otlp", "The body is not valid OTLP "+format+": "+err.Error(), "Send an ExportLogsServiceRequest to /v1/logs or an ExportTraceServiceRequest to /v1/traces.")
+	}
+	return res, err
+}
+
+func eachProto(msg []byte, p part, do func([]byte) error) error {
+	for len(msg) > 0 {
+		num, typ, n := protowire.ConsumeTag(msg)
+		if n < 0 {
+			return protowire.ParseError(n)
+		}
+		msg = msg[n:]
+		if n = protowire.ConsumeFieldValue(num, typ, msg); n < 0 {
+			return protowire.ParseError(n)
+		}
+		if num == p.number && typ == protowire.BytesType {
+			v, _ := protowire.ConsumeBytes(msg)
+			if err := do(v); err != nil {
+				return err
+			}
+		}
+		msg = msg[n:]
+	}
+	return nil
+}
+
+// eachJSON calls do for the message or the list of messages in a field of an object.
+func eachJSON(msg []byte, p part, do func([]byte) error) error {
+	d := json.NewDecoder(bytes.NewReader(msg))
+	if t, err := d.Token(); err != nil {
+		return err
+	} else if t != json.Delim('{') {
+		return fmt.Errorf("expected an object with %s", p.name)
+	}
+	var raw json.RawMessage
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return err
+		}
+		if err := d.Decode(&raw); err != nil {
+			return err
+		}
+		if key != p.name && key != p.legacy || string(raw) == "null" {
+			continue
+		}
+		if raw[0] != '[' {
+			// Never repeated, and exporters write it before the long list, which is not worth reading for nothing.
+			return do(raw)
+		}
+		list := json.NewDecoder(bytes.NewReader(raw))
+		_, _ = list.Token()
+		var item json.RawMessage
+		for list.More() {
+			if err := list.Decode(&item); err != nil {
+				return err
+			}
+			if err := do(item); err != nil {
+				return err
 			}
 		}
 	}
-	return res, nil
+	_, err := d.Token()
+	return err
+}
+
+func readJSON(raw []byte, msg proto.Message) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var tree any
+	if err := d.Decode(&tree); err != nil {
+		return err
+	}
+	hexToBase64(tree)
+	b, err := json.Marshal(tree)
+	if err != nil {
+		return err
+	}
+	return protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(b, msg)
 }
 
 func logEvent(rec *logspb.LogRecord, opt Options) (core.Event, error) {
@@ -175,8 +283,8 @@ func spanEvent(s *tracepb.Span, opt Options) (core.Event, error) {
 	return normalise(m, opt)
 }
 
-// finish adds what a record inherits from its resource and scope, then checks the size.
-func finish(e *core.Event, service string, resource map[string]any, scope string) error {
+// finish adds what a record inherits from its resource and scope, then checks and returns the size.
+func finish(e *core.Event, service string, resource map[string]any, scope string) (int, error) {
 	if e.Attrs == nil {
 		e.Attrs = make(map[string]any, len(resource)+1)
 	}
@@ -191,12 +299,12 @@ func finish(e *core.Event, service string, resource map[string]any, scope string
 	}
 	b, err := json.Marshal(e.Attrs)
 	if err != nil {
-		return fmt.Errorf("the attributes cannot be stored as JSON: %w", err)
+		return 0, fmt.Errorf("the attributes cannot be stored as JSON: %w", err)
 	}
 	if len(b) > MaxEvent {
-		return errTooBig
+		return len(b), errTooBig
 	}
-	return nil
+	return len(b) + len(e.Service) + len(e.Message), nil
 }
 
 func setIDs(m map[string]any, trace, span []byte) {
@@ -253,30 +361,6 @@ func anyValue(v *commonpb.AnyValue) any {
 		return list
 	case *commonpb.AnyValue_KvlistValue:
 		return attrMap(x.KvlistValue.GetValues())
-	}
-	return nil
-}
-
-func decodeOTLP(body []byte, protobuf bool, msg proto.Message) error {
-	if protobuf {
-		if err := proto.Unmarshal(body, msg); err != nil {
-			return core.Errorf(400, "invalid_otlp", "The body is not a valid OTLP protobuf message.", "Send an ExportLogsServiceRequest to /v1/logs or an ExportTraceServiceRequest to /v1/traces.")
-		}
-		return nil
-	}
-	d := json.NewDecoder(bytes.NewReader(body))
-	d.UseNumber()
-	var tree any
-	err := d.Decode(&tree)
-	if err == nil {
-		hexToBase64(tree)
-		body, err = json.Marshal(tree)
-	}
-	if err == nil {
-		err = protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(body, msg)
-	}
-	if err != nil {
-		return core.Errorf(400, "invalid_otlp", "The body is not valid OTLP JSON: "+err.Error(), "Send an ExportLogsServiceRequest to /v1/logs or an ExportTraceServiceRequest to /v1/traces.")
 	}
 	return nil
 }

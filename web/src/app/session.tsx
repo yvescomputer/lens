@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, type Me, type Org } from '../api'
 import { Loupe } from '../brand'
 import { useLoad } from '../lib/hooks'
@@ -24,7 +24,13 @@ export const toLogin = () => navigate(`/login?next=${encodeURIComponent(location
 export function SessionGate({ children }: { children: ReactNode }) {
   api.onSignedOut = toLogin
   const { data: me, error, reload } = useLoad('me', (s) => api.me(s))
+  // Mails and shared links name the organisation they are about.
+  const [linked, setLinked] = useState(() => new URLSearchParams(location.search).get('org'))
   const [wanted, setWanted] = useState(() => stored('lens.org'))
+  const named = me?.orgs.find((o) => o.id === linked)?.id
+  useEffect(() => {
+    if (named) store('lens.org', named)
+  }, [named])
   if (error && error.status !== 401) {
     return (
       <main className="centre">
@@ -35,7 +41,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     )
   }
   if (!me) return <p className="sr" role="status">Loading</p>
-  const org = me.orgs.find((o) => o.id === wanted) ?? me.orgs[0]
+  const org = me.orgs.find((o) => o.id === (named ?? wanted)) ?? me.orgs[0]
   if (!org) {
     return (
       <main className="centre">
@@ -55,6 +61,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
     switchOrg: (id) => {
       store('lens.org', id)
       navigate('/app')
+      setLinked(null)
       setWanted(id)
     },
   }

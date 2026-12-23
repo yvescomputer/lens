@@ -31,7 +31,7 @@ ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 [dev-dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
 tracing = "0.1.45"
-tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "tracing-log"] }
 
 [[test]]
 name = "tracing"

@@ -232,6 +232,12 @@ func TestTornLog(t *testing.T) {
 	if n, err := reopen(t, damage(ends[1]+40)); err != nil || n != 40 {
 		t.Errorf("a record in the middle damaged: %d events, want 40 (%v)", n, err)
 	}
+	// A damaged length hides where the next record starts.
+	for _, at := range []int64{int64(walFileStart), ends[0], ends[1] + 1, ends[2] + 2, ends[1] + 3} {
+		if n, err := reopen(t, damage(at)); err != nil || n != 40 {
+			t.Errorf("length at %d damaged: %d events, want 40 (%v)", at, n, err)
+		}
+	}
 	// Records cannot be moved: swapping two makes both unreadable.
 	swapped := slices.Clone(full[:ends[0]])
 	swapped = append(swapped, full[ends[1]:ends[2]]...)

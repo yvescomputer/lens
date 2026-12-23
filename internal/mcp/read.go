@@ -330,6 +330,19 @@ type QueryResult struct {
 	Warnings []string `json:"warnings,omitempty" jsonschema:"why the result may not mean what was intended, as untrusted as log_data"`
 }
 
+// warn prepares warnings for a reply, as a list and as text.
+func warn(all []string) (list []string, reply string) {
+	for _, w := range all {
+		w = cut(clean(w), 400)
+		list = append(list, w)
+		reply += text(w) + "\n"
+	}
+	if reply != "" {
+		reply = "Warnings, check the field names with get_fields:\n" + data(reply)
+	}
+	return list, reply
+}
+
 func (s *server) query(ctx context.Context, c call, in queryIn) (string, *QueryResult, error) {
 	limit := 100
 	if in.Limit > 0 {
@@ -345,15 +358,8 @@ func (s *server) query(ctx context.Context, c call, in queryIn) (string, *QueryR
 	}
 	out := &QueryResult{Notice: notice, Dataset: res.Dataset, Start: stamp(res.Start), End: stamp(res.End), Columns: []core.Column{}, Rows: [][]any{}}
 	head := fmt.Sprintf("%s, %s to %s", out.Dataset, out.Start, out.End)
-	warnings := ""
-	for _, w := range res.Warnings {
-		w = cut(clean(w), 400)
-		out.Warnings = append(out.Warnings, w)
-		warnings += text(w) + "\n"
-	}
-	if warnings != "" {
-		warnings = "Warnings, check the field names with get_fields:\n" + data(warnings)
-	}
+	var warnings string
+	out.Warnings, warnings = warn(res.Warnings)
 	if len(res.Rows) == 0 {
 		out.Next = s.whyEmpty(ctx, c, res)
 		return head + "\nNo rows. " + out.Next + "\n" + warnings, out, nil

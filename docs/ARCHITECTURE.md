@@ -36,9 +36,13 @@ No database cluster. Everything lives on one disk under `LENS_DATA`:
 - `wal/`: append-only, AES-256-GCM framed, group-commit fsync. `Append` returns after fsync.
 - hot buffer: in-memory DuckDB table, so new events are queryable at once.
 - `segments/<org>/<dataset>/<yyyy-mm-dd>/<id>.parquet`: Parquet, zstd, sorted by service then time, encrypted with the
-  org's AES-256 key (DuckDB Parquet encryption). Flushed every 60 s or 64 MB, then compacted to at most a few files per day.
+  org's AES-256 key (DuckDB Parquet encryption). Flushed every 60 s or 48 MB, then compacted to files of
+  up to 95 MB of text. Larger ones would hit a bug in DuckDB 2.0.1, which cannot skip pages of an encrypted column.
+  Numbers are in [BENCHMARKS.md](BENCHMARKS.md).
 - DuckDB is locked down: `allowed_directories=[segments]`, `enable_external_access=false`, no extension loading,
-  `lock_configuration=true`, memory and thread limits. User text never reaches it as SQL: LQL compiles to SQL with bound parameters.
+  `lock_configuration=true` (only `memory_limit` can change), memory and thread limits. A commit may use 256 MB more than
+  queries, because DuckDB stops for good when a commit runs out of memory. If that happens anyway, the process ends, and
+  the next start reads the events from the log. An org gets at most half of the query slots. User text never reaches it as SQL: LQL compiles to SQL with bound parameters.
 
 ## Post-quantum security
 
@@ -68,9 +72,9 @@ Lists: `{"items":[...]}`. Times are RFC 3339 UTC; request times also accept rela
 | Route | Body -> response |
 |---|---|
 | `POST /v1/auth/signup` | `{email,password,name}` -> 202 `{status:"verify_email"}` (same answer if the address exists; the existing owner gets a mail instead) |
-| `POST /v1/auth/verify-email` | `{email,code,client?}` -> session result. 6-digit code, 15 min, 5 tries. The mail also has a link `/verify?email=&code=` |
+| `POST /v1/auth/verify-email` | `{email,code,client?}` -> session result. 6-digit code, 15 min, 5 tries. The mail also has a link `/verify?email=&code=`. A browser that did not sign up gets in, but the password is dropped and the owner chooses one by mail |
 | `POST /v1/auth/verify-email/resend` | `{email}` -> 202 |
-| `POST /v1/auth/login` | `{email,password,client?}` -> session result, or `{status:"2fa_required",challenge}`, or error `email_unverified` |
+| `POST /v1/auth/login` | `{email,password,client?}` -> session result, or `{status:"2fa_required",challenge}`, or error `email_unverified` (also after a sign-up for a taken address, so it does not tell that there is an account) |
 | `POST /v1/auth/login/2fa` | `{challenge,code,client?}` -> session result. TOTP or recovery code |
 | `POST /v1/auth/logout` | -> 204 |
 | `POST /v1/auth/forgot` | `{email}` -> 202 always |
@@ -176,6 +180,8 @@ Also served: `/llms.txt`, `/llms-full.txt`, every docs page as `.md`, `/skill.md
   `flush()`, `close()`. Error objects become `error: {type, message, stack, cause?}`.
 - Batching: flush at 1 s, 500 events or 1 MB; gzip; queue bound 10,000 events, drop oldest and report the count as a `lens.dropped` warning;
   retry network errors, 429 and 5xx with jittered backoff (max 5 tries, honours `Retry-After`); each event keeps its creation time and gets a client `_id`.
+- Request middleware emits one event per request, at its start time, with the same fields everywhere: `kind:"span"`, `name` (`<method> <route or path>`,
+  also the message), `method`, `path` (no query string), `route`, `http_status`, `status` (`ok|error`, error from 500; Python also `cancelled`), `duration_ms`, `request_id`, `trace_id`, `span_id`, `parent_span_id`, `error`.
 - Redaction on by default: values of keys matching `password|passwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credit[-_]?card` become `[redacted]`; configurable.
   Case-insensitive on the whole key; counters such as `tokens_used`, `input_tokens`, `max_tokens`, `*_token_count` are not secrets and stay.
 - Native bridges: each SDK plugs into the language's standard logging (console/pino, `logging`, `slog`, `tracing`, `os.Logger`, `Logger`, SLF4J/JUL, PSR-3, `ILogger`).

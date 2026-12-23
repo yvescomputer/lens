@@ -223,6 +223,9 @@ struct Sender {
 impl Sender {
     fn run(self) {
         crate::IS_SENDER.set(true);
+        // At trace level the HTTP client logs whole requests, with the token.
+        #[cfg(feature = "tracing")]
+        let _silent = tracing_core::dispatcher::set_default(&tracing_core::Dispatch::none());
         while let Some((batch, dropped)) = self.next() {
             let outcome = self.send(&self.body(&batch, dropped));
             let mut state = self.shared.lock();

@@ -144,3 +144,22 @@ fn console_and_environment() {
     assert_eq!((r.line.as_str(), r.header("Authorization")), ("POST /v1/ingest/from-env HTTP/1.1", "Bearer lens_env"));
     assert_eq!(r.events[0]["env"], "prod");
 }
+
+#[test]
+fn the_http_client_does_not_log_the_token() {
+    // Runs itself again, because the subscriber is global.
+    if let Ok(url) = std::env::var("LENS_CHILD_URL") {
+        let log = Logger::builder().url(&url).token("lens_secret").build();
+        tracing_subscriber::registry().with(tracing_subscriber::fmt::layer()).with(log.layer()).init();
+        info!("hello");
+        log.close();
+        return;
+    }
+    let server = Server::start(vec![]);
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child.args(["the_http_client_does_not_log_the_token", "--exact", "--nocapture"]).env("LENS_CHILD_URL", &server.url);
+    let stdout = String::from_utf8(child.output().unwrap().stdout).unwrap();
+    assert!(stdout.contains("hello"), "{stdout}");
+    assert!(!stdout.contains("ureq"), "{stdout}");
+    assert_eq!(server.delivered().len(), 1);
+}

@@ -48,7 +48,7 @@ end
 use LensLogs::Middleware, log
 ```
 
-This logs one event per request with `http.method`, `http.path`, `http.status` and `duration_ms`. Events logged during the request get its `trace_id` and `span_id`. An incoming `traceparent` header is continued. Send `LensLogs.traceparent` in that header to the services you call. Query strings are left out, because they often hold secrets.
+This logs one event of kind `span` per request with `method`, `path`, `http_status` and `duration_ms`, in Rails and Sinatra also `route`. Events logged during the request get its `request_id`, `trace_id` and `span_id`. An incoming `traceparent` header is continued. Send `LensLogs.traceparent` in that header to the services you call. Query strings are left out, because they often hold secrets.
 
 ## Rails
 

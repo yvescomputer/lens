@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { duration, type Range } from '../lib/time'
+import { isAggregate } from '../lql/edit'
 import { navigate, useSearch } from '../router'
 
 export type Tab = 'logs' | 'patterns' | 'chart' | 'compare'
@@ -21,16 +22,19 @@ export interface ExploreState {
 
 export const EMPTY: ExploreState = { q: '', range: { rel: '1h' }, tab: 'logs', live: false, event: '', side: '', viz: '', base: '' }
 const TABS: Tab[] = ['logs', 'patterns', 'chart', 'compare']
+/** What an address without a tab shows. The Logs tab would hide the result of a summarize. */
+const usualTab = (q: string): Tab => (isAggregate(q) ? 'chart' : 'logs')
 
 export function read(search: string): ExploreState {
   const p = new URLSearchParams(search)
   const [start, end, rel] = [p.get('start'), p.get('end'), p.get('range')]
   const fixed = start && end && Date.parse(start) < Date.parse(end)
   const tab = p.get('tab') as Tab
+  const q = p.get('q') ?? ''
   return {
-    q: p.get('q') ?? '',
+    q,
     range: fixed ? { start: new Date(start).toISOString(), end: new Date(end).toISOString() } : { rel: rel && duration(rel) > 0 ? rel : '1h' },
-    tab: TABS.includes(tab) ? tab : 'logs',
+    tab: TABS.includes(tab) ? tab : usualTab(q),
     live: p.get('live') === '1',
     event: p.get('event') ?? '',
     side: p.get('side') ?? '',
@@ -48,7 +52,7 @@ export function write(s: Partial<ExploreState>): string {
     p.set('start', s.range.start)
     p.set('end', s.range.end)
   }
-  if (s.tab && s.tab !== 'logs') p.set('tab', s.tab)
+  if (s.tab && s.tab !== usualTab(s.q ?? '')) p.set('tab', s.tab)
   if (s.live) p.set('live', '1')
   for (const key of ['event', 'side', 'viz', 'base'] as const) if (s[key]) p.set(key, s[key])
   const text = p.toString()

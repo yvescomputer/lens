@@ -126,12 +126,8 @@ actor Uploader {
             if status == 408 || status == 429 || status >= 500 {
                 return .retry(after: retryAfter(response.value(forHTTPHeaderField: "Retry-After")), why: "status \(status)")
             }
-            let why =
-                switch status {
-                case 401, 403: "The token is not valid for this dataset."
-                case ..<400: "The server redirected. Check the url."
-                default: errorText(data)
-                }
+            var why = status < 400 ? "The server redirected. Check the url." : errorText(data)
+            if why.isEmpty && (status == 401 || status == 403) { why = "The token is not valid for this dataset." }
             warnOnce("refused", "\(endpoint.absoluteString) refused events with status \(status). \(why) They were dropped.")
             return .refused
         } catch {

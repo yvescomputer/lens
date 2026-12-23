@@ -286,7 +286,7 @@ func (a *API) DeleteDataset(ctx context.Context, p *core.Principal, r *http.Requ
 }
 
 // drop removes the rows first, so no request can reach the data any more, and remembers the
-// refs so sweepDropped can finish if the process dies or the disk fails halfway.
+// refs so the hourly sweep can finish if the process dies or the disk fails halfway.
 func (a *API) drop(ctx context.Context, where string, arg any) error {
 	err := a.db.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dropped_datasets (id, org_id, name, dropped_at) SELECT id, org_id, name, ? FROM datasets `+where, a.now().UnixMilli(), arg); err != nil {
@@ -298,13 +298,13 @@ func (a *API) drop(ctx context.Context, where string, arg any) error {
 	if err != nil {
 		return err
 	}
-	return a.sweepDropped(context.WithoutCancel(ctx))
+	return a.sweepDropped(context.WithoutCancel(ctx), where, arg)
 }
 
 // sweepDropped deletes the data of dropped datasets. A row is kept for ten minutes and swept
 // again, which catches a request that was already writing when the dataset was deleted.
-func (a *API) sweepDropped(ctx context.Context) error {
-	rows, err := a.db.QueryContext(ctx, `SELECT org_id, id, name, dropped_at FROM dropped_datasets`)
+func (a *API) sweepDropped(ctx context.Context, where string, args ...any) error {
+	rows, err := a.db.QueryContext(ctx, `SELECT org_id, id, name, dropped_at FROM dropped_datasets `+where, args...)
 	if err != nil {
 		return err
 	}

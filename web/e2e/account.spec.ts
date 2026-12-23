@@ -87,3 +87,48 @@ test('answers an agent that asks for access', async ({ page, ada: _ }) => {
   await page.getByRole('button', { name: 'Allow' }).click()
   expect((await answer).postDataJSON()).toMatchObject({ approve: true, scopes: ['query'] })
 })
+
+test('takes a new code that is pasted over a wrong one', async ({ page }, info) => {
+  await page.goto(`/verify?email=new-${info.testId}@example.com`)
+  await page.getByLabel('Code').fill('000000')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByLabel('Code').fill('123456')
+  await expect(page).toHaveURL(/\/app/)
+})
+
+test('sends someone who never confirmed the address to the code they already have', async ({ page }) => {
+  await page.route('**/v1/auth/login', (r) => r.fulfill({ status: 403, json: { error: { code: 'email_unverified', message: 'This email address is not confirmed yet.' } } }))
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('new-late@example.com')
+  await page.getByLabel('Password').fill('four random words here')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('link', { name: 'Enter the code' }).click()
+  await expect(page).toHaveURL(/\/verify\?email=new-late/)
+})
+
+test('says what is wrong with a link that lost its token', async ({ page, ada: _ }) => {
+  for (const path of ['/reset', '/invite']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'This link is not complete' })).toBeVisible()
+  }
+})
+
+test('opens the organisation that an invite or a link is about', async ({ page, ada: _ }) => {
+  const orgs = [{ id: 'org_own', name: 'My own', role: 'owner' }, { id: 'org_team', name: 'The team', role: 'member' }]
+  await page.route('**/v1/me', (r) => r.fulfill({ json: { user: { id: 'usr_1', email: 'grace@example.com', name: 'Grace', two_factor: false }, orgs } }))
+  await page.route('**/v1/invites/accept', (r) => r.fulfill({ json: { org: orgs[1] } }))
+  const asked = page.waitForRequest((r) => r.url().endsWith('/v1/datasets') && r.headers()['x-lens-org'] === 'org_team')
+  await page.goto('/invite?token=lensi_abc')
+  await page.getByRole('button', { name: 'Accept invite' }).click()
+  await asked
+  await expect(page).toHaveURL(/\/app\/explore/)
+
+  // A mail about a monitor, opened while the other organisation is the current one.
+  await page.evaluate(() => localStorage.setItem('lens.org', 'org_own'))
+  const monitor = page.waitForRequest((r) => r.url().includes('/v1/monitors/mon_1'))
+  await page.goto('/app/monitors/mon_1?org=org_team')
+  expect((await monitor).headers()['x-lens-org']).toBe('org_team')
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('button', { name: /My own/ }).click()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lens.org'))).toBe('org_own')
+})

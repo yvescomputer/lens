@@ -21,8 +21,10 @@ MAX_STRING = 65_536
 CUT_STRING = 65_000
 MAX_DEPTH = 10
 MAX_CAUSES = 5
+MAX_WORK = 50_000  # values per event, so that one huge list cannot block an event loop
 REDACTED = "[redacted]"
 UNSERIALIZABLE = "[unserializable]"
+TOO_BIG = "[too big]"
 
 RESERVED = frozenset(("_id", "_time", "level", "message"))
 CORE = ("_id", "_time", "level", "message", "service", "env", "trace_id", "span_id")
@@ -69,6 +71,12 @@ def serialise(event: dict[str, Any]) -> bytes:
     return _json({**core, "lens_truncated": True, "lens_bytes": len(line)}).encode("utf-8", "replace")
 
 
+class Walk(set[int]):
+    """The ids of the containers that are open right now, and how many more values the event may have."""
+
+    left = MAX_WORK
+
+
 class Encoder:
     """`redact` lists extra keys to redact. False turns redaction off."""
 
@@ -81,12 +89,13 @@ class Encoder:
     def fields(self, fields: Mapping[Any, Any]) -> dict[str, Any]:
         """The top level of an event: never raises, and never touches the event's own keys."""
         out: dict[str, Any] = {}
+        held = Walk()
         for key, value in list(fields.items()):
             try:
                 name = key if type(key) is str else str(key)
                 if name in RESERVED:
                     name = "field_" + name
-                out[name] = self._member(name, value, 1, set())
+                out[name] = self._member(name, value, 1, held)
             except Exception:
                 out[key if type(key) is str else UNSERIALIZABLE] = UNSERIALIZABLE
         return out
@@ -108,7 +117,7 @@ class Encoder:
             self._verdicts[key] = verdict
         return verdict
 
-    def _member(self, key: str, value: Any, depth: int, held: set[int]) -> Any:
+    def _member(self, key: str, value: Any, depth: int, held: Walk) -> Any:
         verdict = self._verdict(key)
         if verdict == _KEEP:
             return self.value(value, depth, held)
@@ -119,10 +128,12 @@ class Encoder:
             return REDACTED
         return plain
 
-    def value(self, value: Any, depth: int, held: set[int]) -> Any:
+    def value(self, value: Any, depth: int, held: Walk) -> Any:
         """`depth` is the depth of the container that holds the value, `held` the ids of the open containers."""
         kind = type(value)
+        held.left -= 1
         if kind is str:
+            held.left -= len(value) >> 7
             return text(value)
         if value is None or kind is bool:
             return value
@@ -139,7 +150,7 @@ class Encoder:
         except Exception:
             return UNSERIALIZABLE
 
-    def _container(self, value: Any, depth: int, held: set[int]) -> Any:
+    def _container(self, value: Any, depth: int, held: Walk) -> Any:
         if depth >= MAX_DEPTH:
             return "[too deep]"
         ref = id(value)
@@ -153,13 +164,22 @@ class Encoder:
                 out = {}
                 for k, v in list(value.items()):  # a copy, another thread may be adding keys
                     name = k if type(k) is str else str(k)
+                    if held.left <= 0:
+                        out[name] = TOO_BIG
+                        break
                     out[name] = self._member(name, v, depth + 1, held)
                 return out
-            return [self.value(v, depth + 1, held) for v in list(value)]
+            items = []
+            for v in list(value):
+                if held.left <= 0:
+                    items.append(TOO_BIG)
+                    break
+                items.append(self.value(v, depth + 1, held))
+            return items
         finally:
             held.discard(ref)
 
-    def _other(self, value: Any, depth: int, held: set[int]) -> Any:
+    def _other(self, value: Any, depth: int, held: Walk) -> Any:
         if isinstance(value, Enum):
             return self.value(value.value, depth, held)
         if isinstance(value, str):
@@ -192,7 +212,7 @@ class Encoder:
                 return self._object(value, plain, depth, held)
         return text(str(value))
 
-    def _object(self, value: Any, plain: Any, depth: int, held: set[int]) -> Any:
+    def _object(self, value: Any, plain: Any, depth: int, held: Walk) -> Any:
         ref = id(value)
         if ref in held:
             return "[circular]"
@@ -202,7 +222,7 @@ class Encoder:
         finally:
             held.discard(ref)
 
-    def _error(self, error: BaseException, depth: int, held: set[int], causes: int = 0) -> dict[str, Any]:
+    def _error(self, error: BaseException, depth: int, held: Walk, causes: int = 0) -> dict[str, Any]:
         out: dict[str, Any] = {"type": type_name(type(error))}
         try:
             out["message"] = text(str(error))

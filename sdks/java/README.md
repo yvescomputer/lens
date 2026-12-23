@@ -4,6 +4,13 @@ Structured logs for [Lens](https://github.com/yvescomputer/lens). Java 17 or lat
 
 ## Start in 60 seconds
 
+The library is not on Maven Central yet, so build it once into your local Maven repository:
+
+```sh
+git clone --depth 1 https://github.com/yvescomputer/lens
+mvn -f lens/sdks/java/pom.xml install -DskipTests
+```
+
 ```xml
 <dependency>
   <groupId>computer.yves</groupId>
@@ -12,7 +19,7 @@ Structured logs for [Lens](https://github.com/yvescomputer/lens). Java 17 or lat
 </dependency>
 ```
 
-Gradle: `implementation("computer.yves:lens:0.1.0")`
+Gradle: `implementation("computer.yves:lens:0.1.0")`, with `mavenLocal()` in `repositories`
 
 ```sh
 export LENS_TOKEN=lens_...

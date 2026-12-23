@@ -6,7 +6,14 @@ section: Start
 ---
 ## Install
 
-`lens` is one static binary. With Go 1.27 or newer:
+`lens` is one static binary for Linux and macOS, `amd64` or `arm64`:
+
+```sh
+curl -fsSL https://github.com/yvescomputer/lens/releases/latest/download/lens_linux_amd64.tar.gz | tar -xz lens
+sudo mv lens /usr/local/bin/
+```
+
+For macOS on Apple silicon take `lens_darwin_arm64.tar.gz`. The checksums are in `SHA256SUMS` of the [release](https://github.com/yvescomputer/lens/releases). With Go 1.27 or newer you can also build it:
 
 ```sh
 go install github.com/yvescomputer/lens/cmd/lens@latest
@@ -20,12 +27,14 @@ lens login
 
 This opens the browser, shows a code to compare, and stores a session in `lens/credentials.json` in your config directory (`~/.config` on Linux, `~/Library/Application Support` on macOS), readable only by you. On a remote machine use `lens login --no-browser` and open the address on another device.
 
+For your own server, add its address once: `lens login --url https://lens.example.com`.
+
 In CI, set `LENS_TOKEN` to an API token instead. It wins over the stored session.
 
 | Variable | Meaning |
 |---|---|
 | `LENS_TOKEN` | API token |
-| `LENS_URL` | server, default `https://lens.yves.computer` |
+| `LENS_URL` | server, default `lens.yves.computer`, or the one you logged in to |
 | `LENS_ORG` | organisation id, if you belong to more than one |
 | `NO_COLOR` | turns colors off |
 

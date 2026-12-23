@@ -45,7 +45,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.pattern-text small span:last-child {
+.pattern-text small > span:last-child {
   margin-left: 10px;
 }
 .hole {

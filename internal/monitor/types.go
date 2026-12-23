@@ -76,4 +76,5 @@ type TestResult struct {
 	Op        string   `json:"op"`
 	State     string   `json:"state"` // ok|firing|error
 	Error     string   `json:"error,omitempty"`
+	Warnings  []string `json:"warnings,omitempty"` // such as a field name that no event has
 }

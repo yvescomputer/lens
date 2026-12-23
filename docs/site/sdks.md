@@ -18,7 +18,7 @@ Pass them in code or set them in the environment:
 | `LENS_DATASET` | where events go | `default` |
 | `LENS_SERVICE` | value of `service` | none |
 | `LENS_ENV` | value of `env`, like `production` | none |
-| `LENS_URL` | your server | `https://lens.yves.computer` |
+| `LENS_URL` | the server, set it if you run your own | `lens.yves.computer` |
 
 **Without a token nothing is sent.** Events go to the console, so tests and local development need no setup.
 

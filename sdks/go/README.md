@@ -54,8 +54,8 @@ Fields of the call win over `With`, which wins over the context, which wins over
 http.ListenAndServe("127.0.0.1:8080", log.Middleware(mux))
 ```
 
-This logs one event per request with method, path, status, size and duration. Events logged with the request's context
-get its `trace_id` and `span_id`. An incoming `traceparent` header is continued; send `lens.Traceparent(ctx)` in that header
+This logs one event of kind `span` per request with `method`, `path`, `route`, `http_status`, `bytes` and `duration_ms`. Events
+logged with the request's context get its `request_id`, `trace_id` and `span_id`. An incoming `traceparent` header is continued; send `lens.Traceparent(ctx)` in that header
 to the services you call. Query strings are not logged, because they often hold secrets. Panics are logged and passed on.
 
 ## Settings

@@ -20,6 +20,7 @@ const (
 	resetLifetime  = 30 * time.Minute
 	codeTries      = 5
 	maxSignups     = 5 // open sign-ups per address
+	noCode         = 0 // code_expires_at of a sign-up that cannot be confirmed
 )
 
 func (s *Service) mailLimits(r *http.Request, kind, email string) []limitKey {
@@ -79,7 +80,33 @@ func (s *Service) startSignup(ctx context.Context, email, name, hash string, bro
 	if err != nil {
 		return err
 	}
-	if u != nil {
+	invited := true
+	if s.cfg.Signups == "invite" {
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*)>0 FROM invites WHERE email=? AND expires_at>?`, email, now).Scan(&invited); err != nil {
+			return err
+		}
+	}
+	// A sign-up that leads nowhere is stored as well, but without a code. Otherwise a sign-in
+	// with the password just chosen would tell whether the address has an account.
+	id, code, codeExpires := core.NewIDAt("sgn", s.cfg.Now()), randomFrom(digits, 6), now+codeLifetime.Milliseconds()
+	if u != nil || !invited {
+		codeExpires = noCode
+	}
+	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM signups WHERE email=? AND browser_hash=?`, email, browser); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO signups(id, email, name, password_hash, browser_hash, code_hash, code_expires_at, created_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?)`,
+			id, email, name, hash, browser, s.hashShort("verify", id, code), codeExpires, now, now+signupLifetime.Milliseconds()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM signups WHERE id IN (SELECT id FROM signups WHERE email=? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)`, email, maxSignups)
+		return err
+	}); err != nil {
+		return err
+	}
+	switch {
+	case u != nil:
 		return s.queueMail(ctx, core.Mail{
 			To: email, Subject: "You already have a Lens account", Heading: "You already have an account",
 			Body: []string{
@@ -88,35 +115,14 @@ func (s *Service) startSignup(ctx context.Context, email, name, hash string, bro
 			},
 			Button: "Sign in", URL: s.cfg.Origin + "/login",
 		}, mailLifetime)
-	}
-	if s.cfg.Signups == "invite" {
-		var n int
-		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM invites WHERE email=? AND expires_at>?`, email, now).Scan(&n); err != nil {
-			return err
-		}
-		if n == 0 {
-			return s.queueMail(ctx, core.Mail{
-				To: email, Subject: "This Lens server is invite only", Heading: "You need an invite",
-				Body: []string{
-					"Someone, probably you, tried to sign up for Lens with this address. New accounts on this server need an invite to an org.",
-					"Ask an owner or admin of the org to invite this address, then sign up again.",
-				},
-			}, mailLifetime)
-		}
-	}
-	id, code := core.NewIDAt("sgn", s.cfg.Now()), randomFrom(digits, 6)
-	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM signups WHERE email=? AND browser_hash=?`, email, browser); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`INSERT INTO signups(id, email, name, password_hash, browser_hash, code_hash, code_expires_at, created_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-			id, email, name, hash, browser, s.hashShort("verify", id, code), now+codeLifetime.Milliseconds(), now, now+signupLifetime.Milliseconds()); err != nil {
-			return err
-		}
-		_, err := tx.Exec(`DELETE FROM signups WHERE id IN (SELECT id FROM signups WHERE email=? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)`, email, maxSignups)
-		return err
-	}); err != nil {
-		return err
+	case !invited:
+		return s.queueMail(ctx, core.Mail{
+			To: email, Subject: "This Lens server is invite only", Heading: "You need an invite",
+			Body: []string{
+				"Someone, probably you, tried to sign up for Lens with this address. New accounts on this server need an invite to an org.",
+				"Ask an owner or admin of the org to invite this address, then sign up again.",
+			},
+		}, mailLifetime)
 	}
 	return s.mailCode(ctx, email, code)
 }
@@ -145,7 +151,7 @@ func (s *Service) resendCode(w http.ResponseWriter, r *http.Request) error {
 	}
 	browser := hashSecret(cookieValue(r, signupCookie))
 	s.background(r, "resend code", func(ctx context.Context) error {
-		ids, err := s.strings(ctx, `SELECT id FROM signups WHERE email=? AND expires_at>? ORDER BY browser_hash=? DESC, created_at DESC, id DESC LIMIT 1`, email, s.nowMS(), browser)
+		ids, err := s.strings(ctx, `SELECT id FROM signups WHERE email=? AND expires_at>? AND code_expires_at>? ORDER BY browser_hash=? DESC, created_at DESC, id DESC LIMIT 1`, email, s.nowMS(), noCode, browser)
 		if err != nil || len(ids) == 0 {
 			return err
 		}
@@ -184,7 +190,7 @@ func (s *Service) verifyEmail(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	attempts, err := collect(ctx, s.db, func(rows *sql.Rows, a *attempt) error {
 		return rows.Scan(&a.id, &a.name, &a.passwordHash, &a.browser, &a.code, &a.codeExpires, &a.tries, &a.browserTries)
-	}, `SELECT id, name, password_hash, browser_hash, code_hash, code_expires_at, tries, browser_tries FROM signups WHERE email=? AND expires_at>? ORDER BY created_at DESC`, email, s.nowMS())
+	}, `SELECT id, name, password_hash, browser_hash, code_hash, code_expires_at, tries, browser_tries FROM signups WHERE email=? AND expires_at>? AND code_expires_at>? ORDER BY created_at DESC`, email, s.nowMS(), noCode)
 	if err != nil {
 		return err
 	}
@@ -232,10 +238,11 @@ func (s *Service) verifyEmail(w http.ResponseWriter, r *http.Request) error {
 		})
 		return core.Errorf(400, "invalid_code", "The code is wrong or has expired.", "Check the newest mail, or request a new code.")
 	}
-	// Several strangers signed up with this address and we cannot tell which password is the
-	// owner's. The address is confirmed, but the owner has to choose a password by mail.
+	// The address is confirmed, but the password may be a stranger's: another browser signed up,
+	// or several people did. Then the owner has to choose one by mail. Apps keep no cookies, and
+	// ask for the code only after they sent the password themselves.
 	password := hit.passwordHash
-	if !own && len(attempts) > 1 {
+	if !own && (client == clientWeb || len(attempts) > 1) {
 		password = ""
 	}
 	var u *user

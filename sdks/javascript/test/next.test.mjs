@@ -54,11 +54,12 @@ test('errors pass through, 5xx counts as an error, a broken fields option does n
   const { promises } = await onHost(async () => {
     await assert.rejects(withLens(async () => { throw boom })(request()), (e) => e === boom)
     assert.equal((await withLens(() => new Response(null, { status: 503 }))(request())).status, 503)
+    await assert.rejects(withLens(async () => { throw Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/login;307;' }) })(request()))
     assert.equal(await withLens(() => 'kept', { fields: () => { throw new Error('mine') } })(request()), 'kept')
   })
   await Promise.all(promises)
   const events = server.delivered()
-  assert.deepEqual(events.map((e) => [e.level, e.error?.message, e.http_status]), [['error', 'boom', undefined], ['error', undefined, 503], ['warn', 'mine', undefined], ['info', undefined, undefined]])
+  assert.deepEqual(events.map((e) => [e.level, e.error?.message, e.http_status]), [['error', 'boom', 500], ['error', undefined, 503], ['info', undefined, 307], ['warn', 'mine', undefined], ['info', undefined, undefined]])
   assert.match(events[0].request_id, /^[0-9a-f]{16}$/)
 })
 
@@ -114,4 +115,12 @@ test('without a token a wrapped route only runs', async () => {
   registerLens({ token: '', console: false })
   assert.equal(await withLens((request) => request.method)(new Request('https://example.com/')), 'GET')
   assert.equal(server.requests.length, 0)
+})
+
+test('with a higher level, failed requests are still recorded', async () => {
+  registerLens({ url: server.url, token: 't', level: 'warn' })
+  await withLens(() => new Response(null, { status: 200 }))(new Request('https://example.com/ok'))
+  await withLens(() => new Response(null, { status: 500 }))(new Request('https://example.com/bad'))
+  await lens.flush()
+  assert.deepEqual(server.delivered().map((e) => e.path), ['/bad'])
 })

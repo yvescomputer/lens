@@ -9,5 +9,5 @@ beforeAll(async () => {
 
 test('keeps ?next= on this site', () => {
   expect(safePath('/app/explore?q=x')).toBe('/app/explore?q=x')
-  for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example/app', 'javascript:alert(1)', 'app', '/\t/evil.example', '', null]) expect(safePath(bad), String(bad)).toBe('/app')
+  for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example/app', 'javascript:alert(1)', 'app', '/\t/evil.example', '/.//evil.example', '/app/..//evil.example', '', null]) expect(safePath(bad), String(bad)).toBe('/app')
 })

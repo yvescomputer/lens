@@ -13,6 +13,8 @@ import (
 const (
 	tailEvery = 200 * time.Millisecond // new events are collected this long before a check
 	tailBatch = 500                    // newest events delivered per check
+	tailBytes = 2 << 20                // of attributes per check, and of events waiting for a slow reader
+	tailSlots = 4                      // checks running at once
 	maxTails  = 500
 )
 
@@ -95,6 +97,7 @@ func (e *Engine) follow(ctx context.Context, ref core.DatasetRef, d *dataset, t 
 		e.mu.Unlock()
 		e.release(held, nil)
 	}()
+	var sent []int // sizes of the events in out, and of older ones
 	for {
 		select {
 		case <-ctx.Done():
@@ -105,6 +108,13 @@ func (e *Engine) follow(ctx context.Context, ref core.DatasetRef, d *dataset, t 
 		}
 		select { // let a burst settle into one check
 		case <-time.After(tailEvery):
+		case <-ctx.Done():
+			return
+		case <-e.ctx.Done():
+			return
+		}
+		select {
+		case e.checks <- struct{}{}:
 		case <-ctx.Done():
 			return
 		case <-e.ctx.Done():
@@ -127,12 +137,37 @@ func (e *Engine) follow(ctx context.Context, ref core.DatasetRef, d *dataset, t 
 			e.log.Warn("a live tail missed events", "dataset", ref.ID, "error", err)
 		}
 		for _, ev := range found {
-			select {
-			case out <- ev:
-			default: // a slow reader loses events
+			sent = sent[max(0, len(sent)-len(out)):]
+			waiting, size := 0, len(ev.Message)+weight(ev.Attrs)
+			for _, n := range sent {
+				waiting += n
 			}
+			if len(out) == cap(out) || len(out) > 0 && waiting+size > tailBytes {
+				continue // a slow reader loses events
+			}
+			out <- ev // never blocks, this is the only sender
+			sent = append(sent, size)
+		}
+		<-e.checks
+	}
+}
+
+// weight is roughly the size of a value in memory.
+func weight(v any) int {
+	n := 16
+	switch v := v.(type) {
+	case string:
+		n += len(v)
+	case []any:
+		for _, x := range v {
+			n += weight(x)
+		}
+	case map[string]any:
+		for k, x := range v {
+			n += len(k) + weight(x)
 		}
 	}
+	return n
 }
 
 // arrived returns matching events with an arrival number in (after, upTo], in time order.
@@ -143,11 +178,11 @@ func (e *Engine) arrived(ctx context.Context, ref core.DatasetRef, filter string
 	if err != nil {
 		return nil, err
 	}
-	v := &view{e: e, schema: sch}
+	v := &view{e: e, schema: sch, max: tailBytes}
 	e.mu.Lock()
 	for _, g := range tables {
 		src := &source{rel: g.table, loc: "rowid", json: "attrs", where: fmt.Sprintf("_seq > %d AND _seq <= %d", after, upTo)}
-		for _, s := range g.days {
+		for _, s := range g.parts {
 			src.stats = append(src.stats, s)
 		}
 		src.fields = catalogOf(src.stats)

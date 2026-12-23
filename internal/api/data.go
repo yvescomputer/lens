@@ -33,7 +33,7 @@ func (a *API) slot(ctx context.Context, p *core.Principal) (context.Context, fun
 	return ctx, func() { cancel(); a.queries.release(p.OrgID) }, nil
 }
 
-var errQueryTimeout = core.Errorf(408, "query_timeout", "The query ran longer than 60 seconds and was stopped.", "Use a shorter time range, or filter by service or level first.")
+var errQueryTimeout = core.Errorf(408, "query_timeout", "The query ran longer than 30 seconds and was stopped.", "Use a shorter time range, or filter by service or level first.")
 
 // explain turns a cancelled context into the reason it was cancelled.
 func explain(ctx context.Context, err error) error {

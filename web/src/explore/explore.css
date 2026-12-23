@@ -328,6 +328,9 @@
   .chart-form > .field {
     flex: 1 1 40%;
   }
+  .chart-custom {
+    flex-basis: 100%;
+  }
   .chart-form .select {
     width: 100%;
     min-width: 0;

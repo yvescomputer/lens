@@ -73,8 +73,10 @@ type stats struct {
 	Fields   map[string]*fieldStat `json:"fields"`
 	Overflow bool                  `json:"overflow,omitempty"` // more paths exist than Fields lists
 
-	rows, raw, size int64
-	min, max        int64 // microseconds
+	Size int64 `json:"size"` // bytes of the rows in memory
+
+	rows, raw int64
+	min, max  int64 // microseconds
 }
 
 func newStats() *stats {
@@ -84,7 +86,7 @@ func newStats() *stats {
 func (s *stats) merge(o *stats) {
 	s.rows += o.rows
 	s.raw += o.raw
-	s.size += o.size
+	s.Size += o.Size
 	s.min, s.max = min(s.min, o.min), max(s.max, o.max)
 	s.Overflow = s.Overflow || o.Overflow
 	for p, f := range o.Fields {
@@ -174,7 +176,7 @@ func (e *encoder) stored(r *row) {
 func (e *encoder) count(r *row) {
 	s := e.day
 	s.rows++
-	s.size += r.size()
+	s.Size += r.size()
 	s.min, s.max = min(s.min, r.time), max(s.max, r.time)
 }
 

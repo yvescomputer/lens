@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yvescomputer/lens/internal/core"
+	"github.com/yvescomputer/lens/internal/ingest"
 	"github.com/yvescomputer/lens/internal/monitor"
 	"github.com/yvescomputer/lens/internal/store"
 )
@@ -52,7 +53,10 @@ type API struct {
 	queryRate  *limiter
 	queries    *gate // running queries per org
 	tails      *gate // open tails per org
-	parsing    chan struct{}
+	parses     *gate // bodies being parsed or stored per org
+	lanes      []lane
+	bodies     *budget // request bodies in memory
+	replies    *budget // large answers in memory, until the client has read them
 	plans      planCache
 	closeTails context.CancelFunc
 	tailsDone  context.Context
@@ -66,8 +70,9 @@ type API struct {
 const (
 	maxQueriesPerOrg = 8
 	maxTailsPerOrg   = 30
-	maxParsing       = 8 // bodies being decompressed and parsed at once, up to 50 MB each
-	queryTimeout     = 60 * time.Second
+	maxParsesPerOrg  = 4
+	parseWait        = 30 * time.Second
+	queryTimeout     = 30 * time.Second // the engine's own limit is the same
 	queryWait        = 15 * time.Second
 	tailHeartbeat    = 15 * time.Second
 	healthFresh      = 2 * time.Second
@@ -99,7 +104,11 @@ func New(d Deps) (*API, error) {
 	a.queryRate = newLimiter(10, 100, a.now)
 	a.queries = newGate(maxQueriesPerOrg)
 	a.tails = newGate(maxTailsPerOrg)
-	a.parsing = make(chan struct{}, maxParsing)
+	a.parses = newGate(maxParsesPerOrg)
+	// Parsed events can take 60 times the memory of their JSON, so large bodies go one at a time.
+	a.lanes = []lane{{make(chan struct{}, 16), 2 << 20}, {make(chan struct{}, 1), ingest.MaxRaw}}
+	a.bodies = newBudget(1<<30, 100<<20)
+	a.replies = newBudget(1<<30, 256<<20)
 	a.plans.ttl = time.Minute
 	a.heartbeat = tailHeartbeat
 	a.monitors.SetResolver(a.OrgResolver)
@@ -208,7 +217,7 @@ func (a *API) enforceRetention(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(a.sweepDropped(ctx), a.engine.EnforceRetention(ctx, refs))
+	return errors.Join(a.sweepDropped(ctx, ""), a.engine.EnforceRetention(ctx, refs))
 }
 
 // need is the scope check every operation starts with.

@@ -17,7 +17,7 @@ export async function fakeServer(script = [{ status: 200 }]) {
       if (answer.hang) return
       if (answer.reset) return req.socket.destroy()
       res.writeHead(answer.status, { 'Content-Type': 'application/json', ...answer.headers })
-      res.end(answer.status === 200 ? JSON.stringify({ ingested: events.length, failed: 0, failures: [] }) : '{"error":{"code":"x","message":"no"}}')
+      res.end(answer.status === 200 ? JSON.stringify({ ingested: events.length, failed: 0, failures: [] }) : (answer.body ?? '{"error":{"code":"x","message":"no"}}'))
     })
     req.on('error', () => {})
   })

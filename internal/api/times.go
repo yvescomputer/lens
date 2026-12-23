@@ -28,7 +28,8 @@ func ParseTime(s string, now time.Time) (time.Time, error) {
 		}
 	}
 	for _, layout := range []string{time.RFC3339Nano, time.DateOnly} {
-		if t, err := time.Parse(layout, s); err == nil {
+		// A time zone can move the year out of what JSON can say.
+		if t, err := time.Parse(layout, s); err == nil && t.UTC().Year() >= 1 && t.UTC().Year() <= 9999 {
 			return t.UTC(), nil
 		}
 	}

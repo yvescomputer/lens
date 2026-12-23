@@ -108,7 +108,15 @@ func (a *app) table(head []string, rows [][]string) {
 		}
 	}
 	if a.outTTY {
-		fit(widths, a.width-2*(len(head)-1))
+		total := a.width - 2*(len(head)-1)
+		if last := len(head) - 1; head[last] == "attrs" { // attributes get what the other columns leave
+			left := total
+			for _, w := range widths[:last] {
+				left -= w
+			}
+			widths[last] = min(widths[last], max(len("attrs"), left))
+		}
+		fit(widths, total)
 	}
 	line := func(cells []string) string {
 		var b strings.Builder
@@ -145,7 +153,7 @@ func fit(widths []int, total int) {
 }
 
 func size(n int64) string {
-	const unit = 1024
+	const unit = 1000
 	if n < unit {
 		return fmt.Sprintf("%d B", n)
 	}

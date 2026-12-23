@@ -62,10 +62,10 @@ func loadConfig() (config, error) {
 		mailFrom:            text("LENS_MAIL_FROM", ""),
 		awsRegion:           text("AWS_REGION", ""),
 		sesConfigurationSet: text("LENS_SES_CONFIGURATION_SET", ""),
-		freeIngestBytes:     int64(number("LENS_FREE_INGEST_GB", 5, 0) * (1 << 30)),
+		freeIngestBytes:     int64(number("LENS_FREE_INGEST_GB", 5, 0) * 1e9),
 		freeRetentionDays:   int(number("LENS_FREE_RETENTION_DAYS", 30, 1)),
 		freeDatasets:        int(number("LENS_FREE_DATASETS", 20, 1)),
-		maxDiskBytes:        int64(number("LENS_MAX_DISK_GB", 60, 0) * (1 << 30)),
+		maxDiskBytes:        int64(number("LENS_MAX_DISK_GB", 60, 0) * 1e9),
 		queryMemoryMB:       int(number("LENS_QUERY_MEMORY_MB", 2048, 64)),
 		queryThreads:        int(number("LENS_QUERY_THREADS", float64(max(1, runtime.GOMAXPROCS(0)/2)), 1)),
 	}

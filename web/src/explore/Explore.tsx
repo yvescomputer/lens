@@ -6,7 +6,7 @@ import { count, plural } from '../lib/format'
 import { useKeys, useLoad, useMedia } from '../lib/hooks'
 import { span } from '../lib/time'
 import { filterOf, isAggregate, setSource, source as datasetOf, sourceText } from '../lql/edit'
-import { Dialog, Problem, Select, Tabs } from '../ui'
+import { Dialog, Problem, Select, Tabs, Warnings } from '../ui'
 import { ChartTab } from './ChartTab'
 import { Compare } from './Compare'
 import { Detail } from './Detail'
@@ -160,6 +160,7 @@ export function Explore({ source, memory, tools, empty, preferred, onDataset }: 
             ) : (
               <>
                 {error && <div className="explore-error"><Problem error={error} /></div>}
+                {!error && !!logs.result?.warnings?.length && <div className="explore-error"><Warnings of={logs.result.warnings} /></div>}
                 {!inList && !logs.loading && <Pinned source={source} dataset={dataset} id={state.event} onClose={() => set({ event: '' }, true)}>{detail}</Pinned>}
                 {logs.waiting > 0 && !paused && <button type="button" className="new-rows" onClick={() => { set({ event: '' }, true); logs.flush(); root.current?.querySelector('.log-scroll')?.scrollTo({ top: 0 }) }}>{plural(logs.waiting, 'new event')}</button>}
                 {logs.reshaped && logs.result ? (

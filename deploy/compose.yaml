@@ -13,6 +13,8 @@ services:
       LENS_DATA: /data
       LENS_ROOT_KEY_FILE: /keys/root.key
       LENS_LISTEN: 0.0.0.0:8080
+      # The rest of mem_limit is for DuckDB, see LENS_QUERY_MEMORY_MB.
+      GOMEMLIMIT: 5GiB
     volumes:
       - /var/lib/lens:/data
       - /etc/lens/root.key:/keys/root.key:ro

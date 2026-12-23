@@ -319,12 +319,10 @@ class Transport:
                 pass
 
     def _refused(self, status: int, reply: bytes) -> None:
-        if status in (401, 403):
-            why = "The token is not valid for this dataset."
-        elif status < 400:
+        if status < 400:
             why = "The server redirected. Check the url."
         else:
-            why = _error_text(reply)
+            why = _error_text(reply) or ("The token is not valid for this dataset." if status in (401, 403) else "")
         self._warn("refused", f"{self._endpoint} refused events with status {status}. {why} They were dropped.")
 
     def _check(self, reply: bytes) -> None:

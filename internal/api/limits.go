@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -112,6 +113,67 @@ func (g *gate) unref(key string, s *gateSlots) {
 	if s.refs--; s.refs == 0 {
 		delete(g.slots, key)
 	}
+}
+
+// budget limits how many bytes are held in memory at once, in total and per key.
+type budget struct {
+	mu            sync.Mutex
+	total, perKey int64
+	used          int64
+	keys          map[string]int64
+}
+
+func newBudget(total, perKey int64) *budget {
+	return &budget{total: total, perKey: perKey, keys: map[string]int64{}}
+}
+
+// take counts n bytes for key, or reports that too many are held. A key that holds nothing may
+// take more than its share, so that one large answer is always possible.
+func (b *budget) take(key string, n int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	held := b.keys[key]
+	small := held+n <= b.perKey/100 // always fits, so a few keys that fill the total do not stop everybody
+	if !small && (b.used+n > b.total || held > 0 && held+n > b.perKey) {
+		return false
+	}
+	b.used += n
+	b.keys[key] += n
+	return true
+}
+
+func (b *budget) give(key string, n int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.used -= n
+	if b.keys[key] -= n; b.keys[key] <= 0 {
+		delete(b.keys, key)
+	}
+}
+
+// countedBody counts a request body against a budget while it arrives.
+type countedBody struct {
+	io.ReadCloser
+	budget *budget
+	key    string
+	held   int64
+}
+
+func (c *countedBody) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	if !c.budget.take(c.key, int64(n)) {
+		return 0, &rateLimited{5 * time.Second, "Too many request bodies are being received at once."}
+	}
+	c.held += int64(n)
+	return n, err
+}
+
+func (c *countedBody) release() { c.budget.give(c.key, c.held) }
+
+// lane lets a few bodies up to a size be decompressed and parsed at once.
+type lane struct {
+	slots chan struct{}
+	max   int64
 }
 
 // rateLimited becomes a 429 with Retry-After.

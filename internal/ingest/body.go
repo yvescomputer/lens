@@ -15,12 +15,13 @@ import (
 )
 
 const (
-	MaxCompressed = 10 << 20 // bytes on the wire
-	MaxRaw        = 50 << 20 // bytes after decompression
-	MaxEvents     = 100_000  // events in one request
-	MaxEvent      = 1 << 20  // bytes of one event
-	MaxString     = 64 << 10 // bytes of one string value
-	MaxDepth      = 10       // nesting levels; anything deeper is kept as JSON text
+	MaxCompressed = 10 << 20  // bytes on the wire
+	MaxRaw        = 50 << 20  // bytes after decompression
+	MaxEvents     = 100_000   // events in one request
+	MaxEvent      = 1 << 20   // bytes of one event
+	MaxString     = 64 << 10  // bytes of one string value
+	MaxDepth      = 10        // nesting levels; anything deeper is kept as JSON text
+	MaxNested     = 2_000_000 // objects and lists in one request
 )
 
 // ReadWire reads the request body as sent. An uncompressed body may use the raw limit.
@@ -32,12 +33,16 @@ func ReadWire(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 		limit = MaxRaw
 	}
 	if r.ContentLength > limit {
-		return nil, tooLarge()
+		return nil, ErrTooLarge
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
-		return nil, tooLarge()
+		return nil, ErrTooLarge
+	}
+	var known *core.Error
+	if errors.As(err, &known) {
+		return nil, err
 	}
 	if err != nil {
 		return nil, core.Errorf(400, "body_read_failed", "The request body ended early or arrived too slowly.", "Send the request again.")
@@ -45,8 +50,8 @@ func ReadWire(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	return b, nil
 }
 
-// Decompress undoes Content-Encoding and stops at MaxRaw, so a small body cannot expand without bound.
-func Decompress(r *http.Request, body []byte) ([]byte, error) {
+// Decompress undoes Content-Encoding and answers ErrTooLarge above limit, so a small body cannot expand without bound.
+func Decompress(r *http.Request, body []byte, limit int64) ([]byte, error) {
 	enc, err := encoding(r)
 	if err != nil {
 		return nil, err
@@ -54,6 +59,9 @@ func Decompress(r *http.Request, body []byte) ([]byte, error) {
 	var src io.Reader
 	switch enc {
 	case "":
+		if int64(len(body)) > limit {
+			return nil, ErrTooLarge
+		}
 		return body, nil
 	case "gzip":
 		zr, err := gzip.NewReader(bytes.NewReader(body))
@@ -70,9 +78,9 @@ func Decompress(r *http.Request, body []byte) ([]byte, error) {
 		defer zr.Close()
 		src = zr
 	}
-	raw, err := io.ReadAll(io.LimitReader(src, MaxRaw+1))
-	if len(raw) > MaxRaw || errors.Is(err, zstd.ErrDecoderSizeExceeded) || errors.Is(err, zstd.ErrWindowSizeExceeded) {
-		return nil, tooLarge()
+	raw, err := io.ReadAll(io.LimitReader(src, limit+1))
+	if int64(len(raw)) > limit || errors.Is(err, zstd.ErrDecoderSizeExceeded) || errors.Is(err, zstd.ErrWindowSizeExceeded) {
+		return nil, ErrTooLarge
 	}
 	if err != nil {
 		return nil, badEncoding(enc, err)
@@ -97,9 +105,7 @@ func badEncoding(enc string, err error) error {
 	return core.Errorf(400, "invalid_encoding", "The body is not valid "+enc+": "+err.Error(), "Check that Content-Encoding matches how the body was compressed.")
 }
 
-func tooLarge() error {
-	return core.Errorf(413, "body_too_large", "The request is larger than 10 MB compressed or 50 MB uncompressed.", "Send smaller batches, for example 500 events or 1 MB each.")
-}
+var ErrTooLarge error = core.Errorf(413, "body_too_large", "The request is larger than 10 MB compressed or 50 MB uncompressed.", "Send smaller batches, for example 500 events or 1 MB each.")
 
 func tooMany() error {
 	return core.Errorf(413, "too_many_events", "One request may hold at most 100000 events.", "Split the batch.")

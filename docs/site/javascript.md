@@ -8,13 +8,10 @@ No dependencies, ESM and CommonJS, with types. Runs on Node 20.16+, Bun, Deno, C
 
 ## Install
 
-The package is not on npm yet. Build it from the repository and keep the archive in your project, so that CI finds it too:
+The package is not on npm yet. Install it from the GitHub release, which works with npm, pnpm, yarn and bun:
 
 ```sh
-git clone https://github.com/yvescomputer/lens /tmp/lens
-(cd /tmp/lens/sdks/javascript && npm ci && npm pack)
-mkdir -p vendor && cp /tmp/lens/sdks/javascript/yvescomputer-lens-0.1.0.tgz vendor/
-npm install ./vendor/yvescomputer-lens-0.1.0.tgz
+npm install https://github.com/yvescomputer/lens/releases/download/v0.1.0/yvescomputer-lens-0.1.0.tgz
 ```
 
 ## Start
@@ -123,9 +120,10 @@ export const pay = action({
 
 Write the type of the arguments as shown, TypeScript cannot infer it through the wrapper.
 
-- `log.action` sends before the action returns.
-- `log.mutation` hands the events to `ship` through the scheduler. If the mutation throws, Convex takes the scheduling back, so the events are printed to the Convex logs instead.
+- `log.action` sends before the action returns, and waits 2 seconds at most (`closeTimeoutMs`) when Lens cannot be reached.
+- `log.mutation` hands the events to `ship` through the scheduler, which costs one function call when the handler logged something and none when it did not. If the mutation throws, Convex takes the scheduling back, so the events are printed to the Convex logs instead.
 - `log.query` only prints, because queries can neither use the network nor schedule.
+- In an action you can also use `createLens()` and `await log.close()`. In a query or mutation such a logger prints instead of sending.
 
 Set the variables with `npx convex env set LENS_TOKEN lens_...`.
 

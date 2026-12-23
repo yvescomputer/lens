@@ -69,6 +69,17 @@ def test_bad_settings_warn_and_never_raise(options, capfd):
     assert "secret-token" not in err and "tökén" not in err
 
 
+def test_a_refusal_is_explained_in_the_words_of_the_server(capfd):
+    quota = {"error": {"code": "quota_exceeded", "message": "The quota is used up.", "hint": "Wait until January."}}
+    with Server([{"status": 403, "body": quota}, {"status": 401}]) as server:
+        for _ in range(2):
+            with Lens("lens_test", url=server.url) as log:
+                log.info("x")
+    first, second = capfd.readouterr().err.splitlines()
+    assert "status 403. The quota is used up. Wait until January. They were dropped" in first
+    assert "status 401. The token is not valid for this dataset" in second
+
+
 def test_console(capsys):
     log = Lens(console="json", service="s")
     log.info("grüezi", n=1, password="x")

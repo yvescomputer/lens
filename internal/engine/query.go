@@ -21,21 +21,52 @@ const (
 	defaultRows    = 1000
 	maxRows        = 50000
 	maxResultBytes = 64 << 20
+	maxSourceSQL   = 4 << 20 // DuckDB takes about 100 bytes of memory for each one, outside its own limit
 )
 
-// slot waits for a free query slot and bounds the time of one query, waiting included.
-func (e *Engine) slot(ctx context.Context) (context.Context, func(), error) {
+// share is the part of the query slots that one org may use.
+type share struct {
+	slots chan struct{}
+	users int // running and waiting, guarded by Engine.mu
+}
+
+// slot waits for a free query slot and bounds the time of one query, waiting included. An org
+// gets at most half of the slots, so that slow queries of one leave room for the others.
+func (e *Engine) slot(ctx context.Context, org string) (context.Context, func(), error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
-	select {
-	case e.slots <- struct{}{}:
-		return ctx, func() { cancel(); <-e.slots }, nil
-	case <-ctx.Done():
-		defer cancel()
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, nil, core.Errorf(429, "too_many_queries", "The server is busy with other queries.", "Try again in a few seconds.")
-		}
-		return nil, nil, ctx.Err()
+	e.mu.Lock()
+	own := e.shares[org]
+	if own == nil {
+		own = &share{slots: make(chan struct{}, cap(e.slots)/2)}
+		e.shares[org] = own
 	}
+	own.users++
+	e.mu.Unlock()
+	var held []chan struct{}
+	done := func() {
+		cancel()
+		for _, c := range held {
+			<-c
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if own.users--; own.users == 0 {
+			delete(e.shares, org)
+		}
+	}
+	for _, c := range []chan struct{}{own.slots, e.slots} {
+		select {
+		case c <- struct{}{}:
+			held = append(held, c)
+		case <-ctx.Done():
+			defer done()
+			if ctx.Err() == context.DeadlineExceeded {
+				return nil, nil, core.Errorf(429, "too_many_queries", "The server is busy with other queries.", "Try again in a few seconds.")
+			}
+			return nil, nil, ctx.Err()
+		}
+	}
+	return ctx, done, nil
 }
 
 func timeRange(start, end time.Time) (time.Time, time.Time, error) {
@@ -70,7 +101,7 @@ func (e *Engine) Query(ctx context.Context, req core.QueryRequest) (*core.QueryR
 	if err != nil {
 		return nil, err
 	}
-	ctx, done, err := e.slot(ctx)
+	ctx, done, err := e.slot(ctx, ref.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +134,7 @@ type view struct {
 	sources []*source
 	visible int64
 	hot     int64 // rows in gens
+	max     int   // bytes of attributes in a result
 }
 
 // plan compiles against the dataset's fields and opens the sources the time range needs.
@@ -113,7 +145,7 @@ func (e *Engine) plan(ctx context.Context, ref core.DatasetRef, compile func(lql
 	}
 	if d == nil {
 		p, err := compile(&schema{})
-		return p, &view{e: e, schema: &schema{}}, err
+		return p, &view{e: e, schema: &schema{}, max: maxResultBytes}, err
 	}
 	e.mu.Lock()
 	sch := d.names()
@@ -128,7 +160,7 @@ func (e *Engine) plan(ctx context.Context, ref core.DatasetRef, compile func(lql
 
 func (e *Engine) view(ctx context.Context, d *dataset, sch *schema, start, end time.Time) (*view, error) {
 	lo, hi := start.UnixMicro(), end.UnixMicro() // hi is exclusive
-	v := &view{e: e, schema: sch}
+	v := &view{e: e, schema: sch, max: maxResultBytes}
 	e.mu.Lock()
 	v.visible = d.visible
 	for _, g := range []*gen{d.sealed, d.active} {
@@ -137,7 +169,7 @@ func (e *Engine) view(ctx context.Context, d *dataset, sch *schema, start, end t
 		}
 		src := &source{rel: g.table, loc: "rowid", json: "attrs"}
 		var first, last int64 = math.MaxInt64, math.MinInt64
-		for _, s := range g.days {
+		for _, s := range g.parts {
 			src.stats = append(src.stats, s)
 			first, last = min(first, s.min), max(last, s.max)
 		}
@@ -217,17 +249,21 @@ func (e *Engine) registerKeys(ctx context.Context, d *dataset, segs []*segment) 
 }
 
 // from builds the relation a plan reads: every source mapped to the same columns.
-func (v *view) from(p *lql.Plan) string {
+func (v *view) from(p *lql.Plan) (string, error) {
 	var parts []string
+	size := 0
 	for i, s := range v.sources {
 		parts = append(parts, v.selectFrom(p, s, i))
+		if size += len(parts[i]); size > maxSourceSQL {
+			return "", core.Errorf(400, "query_too_large", "The query reads too many fields from too many files.", "Use a shorter time range, or name single fields such as http.status and not whole objects such as http.")
+		}
 	}
 	if parts == nil {
 		empty := &source{rel: "(SELECT NULL::TIMESTAMP AS _time, NULL::VARCHAR AS _id, NULL::VARCHAR AS level, NULL::VARCHAR AS service, NULL::VARCHAR AS message, NULL::VARCHAR AS trace_id, NULL::VARCHAR AS span_id, 0::BIGINT AS rowid, NULL::VARCHAR AS attrs)",
 			loc: "rowid", json: "attrs", where: "false"}
-		return v.selectFrom(p, empty, 0)
+		return v.selectFrom(p, empty, 0), nil
 	}
-	return strings.Join(parts, " UNION ALL ")
+	return strings.Join(parts, " UNION ALL "), nil
 }
 
 // A locator is the number of the source and the row in it.
@@ -327,7 +363,11 @@ func plainJSON(text string) bool {
 
 // run executes a plan and returns at most limit rows.
 func (v *view) run(ctx context.Context, p *lql.Plan, limit int) (out [][]any, more bool, err error) {
-	stmt, args := p.SQL(v.from(p))
+	from, err := v.from(p)
+	if err != nil {
+		return nil, false, err
+	}
+	stmt, args := p.SQL(from)
 	rows, err := v.e.db.QueryContext(ctx, stmt, args...)
 	if err != nil {
 		return nil, false, queryError(ctx, v.e.log, err)
@@ -340,7 +380,7 @@ func (v *view) run(ctx context.Context, p *lql.Plan, limit int) (out [][]any, mo
 	}
 	size := 0
 	for rows.Next() {
-		if len(out) == limit || size > maxResultBytes {
+		if len(out) == limit || size > v.max {
 			more = true
 			break
 		}
@@ -349,11 +389,8 @@ func (v *view) run(ctx context.Context, p *lql.Plan, limit int) (out [][]any, mo
 		}
 		r := make([]any, len(cells))
 		for i, c := range cells {
-			if s, ok := c.(string); ok {
-				size += len(s)
-			}
-			size += 16
 			r[i] = present(c, p.Columns[i])
+			size += weight(r[i])
 		}
 		out = append(out, r)
 	}
@@ -417,10 +454,35 @@ func (v *view) hydrate(ctx context.Context, rows [][]any, col int, hidden []stri
 		bySource[loc>>locatorShift] = append(bySource[loc>>locatorShift], loc&(1<<locatorShift-1))
 		where[loc] = i
 	}
-	size, cut := 0, len(rows)
-	for n, ids := range bySource {
+	size, cut, sizes := 0, len(rows), make([]int, len(rows))
+	set := func(n, id int64, doc sql.NullString) error {
+		i := where[n<<locatorShift|id]
+		if i >= cut {
+			return nil
+		}
+		attrs := map[string]any{}
+		if doc.Valid {
+			flat, err := decodeJSON(doc.String)
+			if err != nil {
+				return err
+			}
+			attrs = nest(flat.(map[string]any), hidden)
+		}
+		size -= sizes[i] // of an attempt that ran out of memory
+		sizes[i] = weight(attrs)
+		// Rows arrive in storage order, so make room by giving up the last rows of the result.
+		for size += sizes[i]; size > v.max && cut > 1; size -= sizes[cut] {
+			cut--
+			rows[cut][col] = nil
+		}
+		if i < cut {
+			rows[i][col] = attrs
+		}
+		return nil
+	}
+	var load func(n int64, ids []int64) error
+	load = func(n int64, ids []int64) error {
 		s := v.sources[n]
-		slices.Sort(ids)
 		var list strings.Builder
 		for i, id := range ids {
 			if i > 0 {
@@ -428,37 +490,36 @@ func (v *view) hydrate(ctx context.Context, rows [][]any, col int, hidden []stri
 			}
 			list.WriteString(strconv.FormatInt(id, 10))
 		}
-		res, err := v.e.db.QueryContext(ctx, "SELECT "+s.loc+", "+s.attrs()+" FROM "+s.rel+" WHERE "+s.loc+" IN ("+list.String()+")")
-		if err != nil {
-			return 0, err
-		}
-		for res.Next() {
-			var id int64
-			var doc sql.NullString
-			if err := res.Scan(&id, &doc); err != nil {
-				res.Close()
-				return 0, err
+		err := func() error {
+			res, err := v.e.db.QueryContext(ctx, "SELECT "+s.loc+", "+s.attrs()+" FROM "+s.rel+" WHERE "+s.loc+" IN ("+list.String()+")")
+			if err != nil {
+				return err
 			}
-			i := where[n<<locatorShift|id]
-			if size += len(doc.String); size > maxResultBytes {
-				cut = min(cut, i)
-				rows[i][col] = map[string]any{}
-				continue
-			}
-			attrs := map[string]any{}
-			if doc.Valid {
-				flat, err := decodeJSON(doc.String)
-				if err != nil {
-					res.Close()
-					return 0, err
+			defer res.Close()
+			for res.Next() {
+				var id int64
+				var doc sql.NullString
+				if err := res.Scan(&id, &doc); err != nil {
+					return err
 				}
-				attrs = nest(flat.(map[string]any), hidden)
+				if err := set(n, id, doc); err != nil {
+					return err
+				}
 			}
-			rows[i][col] = attrs
+			return res.Err()
+		}()
+		if outOfMemory(err) && len(ids) > 1 { // large events: fewer at once
+			half := len(ids) / 2
+			if err := load(n, ids[:half]); err != nil {
+				return err
+			}
+			return load(n, ids[half:])
 		}
-		err = res.Err()
-		res.Close()
-		if err != nil {
+		return err
+	}
+	for n, ids := range bySource {
+		slices.Sort(ids)
+		if err := load(n, ids); err != nil {
 			return 0, err
 		}
 	}
@@ -492,7 +553,7 @@ func events(p *lql.Plan, rows [][]any) []core.Event {
 // Surrounding returns events around one event of the same dataset in time order.
 func (e *Engine) Surrounding(ctx context.Context, ref core.DatasetRef, eventID string, before, after int) ([]core.Event, error) {
 	before, after = min(max(before, 0), maxRows/2), min(max(after, 0), maxRows/2)
-	ctx, done, err := e.slot(ctx)
+	ctx, done, err := e.slot(ctx, ref.OrgID)
 	if err != nil {
 		return nil, err
 	}

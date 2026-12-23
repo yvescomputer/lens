@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -13,7 +14,21 @@ import (
 	"github.com/yvescomputer/lens/internal/httpx"
 )
 
-const auditRetention = 365 * 24 * time.Hour
+const (
+	auditRetention = 365 * 24 * time.Hour
+	maxAudit       = 100_000 // per org
+)
+
+// trimAudit keeps the newest records of orgs that have too many, so that nobody can fill the
+// disk by repeating an action.
+func (s *Service) trimAudit(ctx context.Context) error {
+	orgs, err := s.strings(ctx, `SELECT org_id FROM audit GROUP BY org_id HAVING count(*)>?`, maxAudit)
+	for _, org := range orgs {
+		_, e := s.db.ExecContext(ctx, `DELETE FROM audit WHERE org_id=? AND id<=(SELECT id FROM audit WHERE org_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)`, org, org, maxAudit)
+		err = errors.Join(err, e)
+	}
+	return err
+}
 
 // Audit records an action in the principal's org. It never fails the request it belongs to:
 // the action already happened, so a write error is logged instead.

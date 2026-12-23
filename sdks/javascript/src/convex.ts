@@ -16,10 +16,11 @@ type Handler<C, A, R> = (ctx: C, args: A) => Promise<R>
 type LogHandler<C, A, R> = (ctx: WithLog<C>, args: A) => R | Promise<R>
 
 export interface ConvexLens {
-  /** Wraps an action or httpAction handler. `ctx.log` is a logger; events are sent before the action returns. */
+  /** Wraps an action or httpAction handler. `ctx.log` is a logger; events are sent before the action returns,
+   * which waits 2 s at most (`closeTimeoutMs`). */
   action<C extends object, A, R>(name: string, handler: LogHandler<C, A, R>): Handler<C, A, R>
-  /** Wraps a mutation handler. Mutations cannot use the network, so the events go to `ship` through the scheduler
-   * when the mutation commits. If it throws, the scheduled call is rolled back, so they are printed instead. */
+  /** Wraps a mutation handler. Mutations cannot use the network, so what the handler logs goes to `ship` through the
+   * scheduler when the mutation commits. Nothing is scheduled when it logs nothing. If it throws, the scheduled call is rolled back, so they are printed instead. */
   mutation<C extends { scheduler: Scheduler }, A, R>(name: string, handler: LogHandler<C, A, R>): Handler<C, A, R>
   /** Wraps a query handler. Queries can neither use the network nor schedule, so `ctx.log` only prints. */
   query<C extends object, A, R>(name: string, handler: LogHandler<C, A, R>): Handler<C, A, R>
@@ -35,11 +36,13 @@ export interface ConvexOptions extends LensOptions {
 // Convex accepts arrays of at most 8192 values and arguments of 5 MB.
 const MAX_MUTATION_EVENTS = 1000
 const MAX_MUTATION_BYTES = 1_000_000
+/** The caller of an action waits for the delivery, so it must be short when the server is away. */
+const MAX_WAIT = 2000
 
 /** Logging for Convex functions. Every call gets its own client: no timers, no state shared between calls. */
 export function convexLens(options: ConvexOptions = {}): ConvexLens {
   const { ship, ...base } = options
-  const client = (more: LensOptions = {}) => new Client({ service: 'convex', ...withoutUndefined(base), ...more, manual: true })
+  const client = (more: LensOptions = {}) => new Client({ service: 'convex', closeTimeoutMs: MAX_WAIT, ...withoutUndefined(base), ...more, manual: true })
   const logger = (c: Client, name: string, kind: string) => new Lens(() => c).with({ function: name, function_type: kind })
   const print = (level: LensOptions = {}) => client({ token: '', console: 'json', ...level })
 
@@ -51,20 +54,27 @@ export function convexLens(options: ConvexOptions = {}): ConvexLens {
       try {
         return await log.span(name, async (span) => handler(withLog(ctx, span.log), args))
       } finally {
-        await c.flush()
+        await c.close()
       }
     },
     mutation: (name, handler) => async (ctx, args) => {
       if (!ship) return handler(withLog(ctx, logger(print(), name, 'mutation')), args)
       const c = client({ maxQueue: MAX_MUTATION_EVENTS })
       const log = logger(c, name, 'mutation')
+      let quiet = false
       let result
       try {
-        result = await log.span(name, async (span) => handler(withLog(ctx, span.log), args))
+        result = await log.span(name, async (span) => {
+          const value = await handler(withLog(ctx, span.log), args)
+          quiet = c.unsent === 0
+          return value
+        })
       } catch (err) {
-        c.evacuate((body) => (console.log(body), true), MAX_MUTATION_BYTES)
+        c.printQueue()
         throw err
       }
+      // The clock stands still in a mutation, so its span alone is not worth a function call.
+      if (quiet) return result
       const calls: Promise<unknown>[] = []
       c.evacuate((body) => calls.push(ctx.scheduler.runAfter(0, ship(), { lines: body.split('\n') })) > 0, MAX_MUTATION_BYTES)
       await Promise.all(calls)

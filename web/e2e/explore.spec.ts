@@ -177,3 +177,32 @@ test('scrolls 50,000 rows smoothly', async ({ page, as }, info) => {
   expect(median).toBeLessThan(20)
   expect(p95).toBeLessThan(50)
 })
+
+test('says when a query names a field that no event has', async ({ page }) => {
+  const warning = 'No event in this dataset has the field `servce`, so it is null everywhere. Did you mean `service`?'
+  await page.route('**/v1/query', async (r) => {
+    const answer = await r.fetch()
+    await r.fulfill({ response: answer, json: { ...(await answer.json()), warnings: [warning] } })
+  })
+  for (const [q, more] of [['| where servce == "web"', ''], ['| summarize n = count() by servce', '&tab=chart']] as const) {
+    await page.goto(explore(`['shop']\n${q}`, more))
+    await expect(page.getByText('Did you mean service?')).toBeVisible()
+  }
+})
+
+test('shows every level of a pattern and the colour of the usual one', async ({ page }) => {
+  await page.route('**/v1/patterns', (r) => r.fulfill({ json: { matched: 10, sampled: false, patterns: [{ template: 'POST /api/checkout <*>', count: 10, share: 1, levels: ['info', 'error'], services: ['web'], histogram: [5, 5], first_seen: new Date().toISOString(), last_seen: new Date().toISOString() }] } }))
+  await page.goto(explore("['shop']", '&tab=patterns'))
+  await expect(page.locator('.pattern')).toContainText('info, error')
+  await expect(page.locator('.pattern')).toHaveClass(/lv-info/)
+})
+
+test('keeps the counts of a long value inside the column', async ({ page }) => {
+  await page.route('**/v1/query', async (r) => {
+    const answer = await r.fetch()
+    await r.fulfill({ response: answer, body: (await answer.text()).replaceAll('"checkout"', '"a-service-with-a-really-long-name-that-goes-on-and-on"') })
+  })
+  await page.goto(explore("['shop']"))
+  await expect(page.locator('.explore-facets').getByText('a-service-with-a-really-long-name')).toBeVisible()
+  expect(await page.locator('.explore-facets').evaluate((el) => Math.max(...[...el.querySelectorAll('*')].map((x) => x.getBoundingClientRect().right)) - el.getBoundingClientRect().right)).toBeLessThanOrEqual(0)
+})

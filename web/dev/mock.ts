@@ -236,9 +236,9 @@ const routes: Record<string, Handler> = {
   'DELETE /v1/dashboards/:id': ({ world, id }) => drop(world.dashboards, id),
   'GET /v1/monitors': ({ world }) => ({ items: world.monitors }),
   'POST /v1/monitors': ({ world, body }) => {
-    const m = { id: id('mon'), state: 'pending', last_value: null, last_checked_at: null, ...body } as Monitor
+    const m = { id: id('mon'), state: 'pending', last_value: null, last_checked_at: null, ...body, ...(body.notify?.webhook ? { webhook_secret: secret('whsec_') } : {}) } as Monitor
     world.monitors.push(m)
-    return body.notify?.webhook ? { ...m, webhook_secret: secret('whsec_') } : m
+    return m
   },
   'GET /v1/monitors/:id': ({ world, id }) => byId(world.monitors, id),
   'PATCH /v1/monitors/:id': ({ world, id, body }) => Object.assign(byId(world.monitors, id), body),

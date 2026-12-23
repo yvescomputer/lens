@@ -25,6 +25,8 @@ batch.max_events = 500
 batch.timeout_secs = 1
 ```
 
+Vector 0.60 and later fill in `${LENS_TOKEN}` only when `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true` is set in Vector's environment. Without it the literal text is sent, and Lens answers 401.
+
 Vector's `timestamp` and `message` map to `_time` and `message`. Change `sources.app` for other inputs, for example `type = "docker_logs"`, `"journald"` or `"kubernetes_logs"`.
 
 ## JSON logs

@@ -31,7 +31,7 @@ export function safePath(to: string | null, fallback = '/app'): string {
   if (!to) return fallback
   try {
     const url = new URL(to, location.origin)
-    return url.origin === location.origin && to.startsWith('/') ? url.pathname + url.search : fallback
+    return url.origin === location.origin && to.startsWith('/') && !url.pathname.startsWith('//') ? url.pathname + url.search : fallback
   } catch {
     return fallback
   }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -97,14 +98,40 @@ func runQuery(a *app, ctx context.Context, args []string) error {
 		writeJSON(a.out, res)
 		return nil
 	}
+	note := fmt.Sprintf("%d rows, %.0f ms, %s scanned", len(res.Rows), res.Stats.ElapsedMS, size(res.Stats.BytesScanned))
+	if a.outTTY && dropIDs(&res) {
+		note += ". Ids are left out, --json has them"
+	}
 	head, rows := visible(res)
 	a.table(head, rows)
-	note := fmt.Sprintf("%d rows, %.0f ms, %s scanned", len(res.Rows), res.Stats.ElapsedMS, size(res.Stats.BytesScanned))
 	if res.Truncated {
 		note += ". More rows matched: raise --limit or narrow the query"
 	}
 	fmt.Fprintln(a.err, a.style(a.errTTY, dim, note))
 	return nil
+}
+
+// dropIDs removes the id columns from whole events. On a terminal they would take the room that the
+// messages need. A query that names its columns keeps them.
+func dropIDs(res *result) bool {
+	id := func(c core.Column) bool { return c.Name == "_id" || c.Name == "trace_id" || c.Name == "span_id" }
+	named := func(name string) bool {
+		return slices.ContainsFunc(res.Columns, func(c core.Column) bool { return c.Name == name })
+	}
+	if len(res.Rows) == 0 || !named("_id") || !named("attrs") {
+		return false
+	}
+	for n, row := range res.Rows {
+		kept := make([]any, 0, len(row))
+		for i, v := range row {
+			if !id(res.Columns[i]) {
+				kept = append(kept, v)
+			}
+		}
+		res.Rows[n] = kept
+	}
+	res.Columns = slices.DeleteFunc(res.Columns, id)
+	return true
 }
 
 // visible turns a result into text cells and drops columns that are empty in every row.

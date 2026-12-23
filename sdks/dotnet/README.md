@@ -4,7 +4,13 @@ Structured logs for [Lens](https://github.com/yvescomputer/lens). .NET 8 or late
 
 ## Start in 60 seconds
 
+The package is not on NuGet yet, so build it and keep it in your repository:
+
 ```sh
+git clone --depth 1 https://github.com/yvescomputer/lens /tmp/lens
+dotnet pack /tmp/lens/sdks/dotnet/src/YvesComputer.Lens -o vendor
+dotnet new nugetconfig   # not needed if you have one
+dotnet nuget add source ./vendor --name vendor --configfile nuget.config
 dotnet add package YvesComputer.Lens
 export LENS_TOKEN=lens_...
 ```

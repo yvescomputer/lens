@@ -1,5 +1,6 @@
 .facets {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   align-content: start;
   font: 400 13px/22px var(--mono);
@@ -87,6 +88,7 @@
   text-decoration: line-through;
 }
 .facet-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

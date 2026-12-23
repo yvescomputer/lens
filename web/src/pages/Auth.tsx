@@ -60,7 +60,7 @@ function Login({ params }: { params: URLSearchParams }) {
         <Field label="Email" name="email" type="email" autoComplete="username" required autoFocus={!email} value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required autoFocus={!!email} />
         <Problem error={error}>
-          {error?.code === 'email_unverified' && <> <button type="button" className="link" onClick={() => void api.resendCode(email).then(() => navigate(withNext('/verify', params, { email })))}>Send a new code</button></>}
+          {error?.code === 'email_unverified' && <> <A href={withNext('/verify', params, { email })}>Enter the code</A></>}
         </Problem>
         <div className="actions between">
           <button className="btn primary" disabled={busy}>Sign in</button>
@@ -107,9 +107,10 @@ export function CodeField({ onFull, label = 'Code', initial = '' }: { onFull?: (
       autoFocus
       value={code}
       onChange={(e) => {
-        const next = e.target.value.replace(/\D/g, '').slice(0, 6)
-        setCode(next)
-        if (next.length === 6 && code.length < 6) onFull?.(next)
+        const digits = e.target.value.replace(/\D/g, '')
+        setCode(digits.slice(0, 6))
+        // Also when a new code is pasted over a wrong one.
+        if (digits.length === 6 && digits !== code) onFull?.(digits)
       }}
     />
   )
@@ -206,13 +207,20 @@ function Reset({ params }: { params: URLSearchParams }) {
     await api.reset({ token, password })
     navigate('/login?reset', { replace: true })
   })
+  if (!token) {
+    return (
+      <Frame title="This link is not complete" mood="alert" foot={<A href="/login">Back to sign in</A>}>
+        <p className="auth-lead">Open it again from the mail, or <A href="/forgot">get a new link</A>.</p>
+      </Frame>
+    )
+  }
   return (
     <Frame title="Set a new password" mood={error ? 'alert' : 'idle'} foot={<A href="/forgot">Get a new link</A>}>
       <p className="auth-lead">This signs you out everywhere. Two-factor stays on.</p>
       <form className="form" onSubmit={onSubmit((d) => go(d.password!))}>
         <NewPassword label="New password" />
         <Problem error={error} />
-        <div className="actions"><button className="btn primary" disabled={busy || !token}>Set password</button></div>
+        <div className="actions"><button className="btn primary" disabled={busy}>Set password</button></div>
       </form>
     </Frame>
   )
@@ -337,15 +345,22 @@ function Device({ code: given }: { code: string }) {
 
 function Invite({ token }: { token: string }) {
   const { go, busy, error } = useAction(async () => {
-    await api.acceptInvite(token)
-    navigate('/app', { replace: true })
+    const { org } = await api.acceptInvite(token)
+    navigate(`/app?org=${org.id}`, { replace: true })
   })
+  if (!token) {
+    return (
+      <Frame title="This link is not complete" mood="alert" foot={<A href="/app">Open Lens</A>}>
+        <p className="auth-lead">Open it again from the invite mail, or ask for a new invite.</p>
+      </Frame>
+    )
+  }
   return (
     <Frame title="Join an organisation" mood={error ? 'alert' : 'idle'}>
       <p className="auth-lead">You were invited to share someone’s logs on Lens. Accept to see their datasets, dashboards and monitors next to your own.</p>
       <Problem error={error} />
       <div className="actions">
-        <button type="button" className="btn primary" disabled={busy || !token} onClick={() => go()}>Accept invite</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => go()}>Accept invite</button>
         <A className="btn" href="/app">Not now</A>
       </div>
     </Frame>

@@ -27,6 +27,7 @@ const (
 	refreshLifetime = 60 * 24 * time.Hour // since the last use
 	grantLifetime   = 365 * 24 * time.Hour
 	maxGrants       = 100 // per member; the least recently used one ends
+	maxGrantTokens  = 100 // per grant, used refresh tokens included; the oldest ones go
 )
 
 // oauthError is written the way RFC 6749 wants it: {"error":"code","error_description":"..."}.
@@ -231,6 +232,11 @@ func (s *Service) oauthAuthorize(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	fail := func(code, text string) error {
+		if u, err := url.Parse(redirect); err != nil || u.Scheme == "https" {
+			// Anyone can register an address. Sending visitors on unasked would make every link
+			// to this server a possible link to any other site (RFC 9700, 4.11.2).
+			return stop(text)
+		}
 		http.Redirect(w, r, withParams(redirect, url.Values{"error": {code}, "error_description": {text}, "state": {q.Get("state")}, "iss": {s.cfg.Origin}}), http.StatusFound)
 		return nil
 	}
@@ -527,7 +533,9 @@ func (s *Service) issueTokens(w http.ResponseWriter, r *http.Request, g *grant, 
 				return err
 			}
 		}
-		return nil
+		// Without a limit, a client that refreshes in a loop would fill the disk.
+		_, err = tx.Exec(`DELETE FROM oauth_tokens WHERE hash IN (SELECT hash FROM oauth_tokens WHERE grant_id=? ORDER BY rowid DESC LIMIT -1 OFFSET ?)`, g.id, maxGrantTokens)
+		return err
 	}); err != nil {
 		return err
 	}

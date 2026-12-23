@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { toEvents, type QueryResult, type Viz } from '../api'
 import { cell, full, number } from '../lib/format'
 import { stamp } from '../lib/time'
-import { barModel, shapeOf, statOf, timeModel, type TimeModel } from './model'
+import { barModel, type Bar, shapeOf, statOf, timeModel, type TimeModel } from './model'
 import { look, TimeChart } from './TimeChart'
 import './charts.css'
 
@@ -71,15 +71,15 @@ function TimeSeries({ model, kind, height, onZoom, label }: { model: TimeModel; 
   )
 }
 
-function Bars({ bars, height, label }: { bars: { name: string; value: number }[]; height: number; label: string }) {
-  const max = Math.max(...bars.map((b) => b.value), 0) || 1
+function Bars({ bars, height, label }: { bars: Bar[]; height: number; label: string }) {
+  const max = Math.max(...bars.map((b) => b.value ?? 0), 0) || 1
   return (
     <ol className="bars" aria-label={label} style={{ maxHeight: Math.max(height, 160) }} tabIndex={0}>
       {bars.slice(0, 200).map((b, i) => (
         <li key={i}>
           <span className="bar-name" title={b.name}>{b.name || '(empty)'}</span>
-          <span className="bar-track"><span style={{ width: `${Math.max(0, (b.value / max) * 100)}%` }} /></span>
-          <span className="num">{number(b.value)}</span>
+          <span className="bar-track"><span style={{ width: `${Math.max(0, ((b.value ?? 0) / max) * 100)}%` }} /></span>
+          <span className="num">{b.value === null ? 'no data' : number(b.value)}</span>
         </li>
       ))}
     </ol>

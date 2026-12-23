@@ -117,16 +117,16 @@ function Tokens() {
       <Problem error={tokens.error} />
       {tokens.data && tokens.data.length > 0 && (
         <div className="scroll-x section">
-          <table className="table mono">
+          <table className="table mono stacks">
             <thead><tr><th scope="col">Name</th><th scope="col">May</th><th scope="col">Datasets</th><th scope="col">Last used</th><th scope="col">Expires</th><th><span className="sr">Actions</span></th></tr></thead>
             <tbody>
               {tokens.data.map((t) => (
                 <tr key={t.id}>
                   <td><b>{t.name}</b><span className="under">{t.prefix}… by {t.created_by ?? 'unknown'}</span></td>
-                  <td>{t.scopes.join(', ')}</td>
-                  <td>{t.datasets?.length ? t.datasets.join(', ') : 'all'}</td>
-                  <td>{ago(t.last_used_at)}</td>
-                  <td>{t.expires_at ? day(t.expires_at) : 'never'}</td>
+                  <td data-label="May">{t.scopes.join(', ')}</td>
+                  <td data-label="Datasets">{t.datasets?.length ? t.datasets.join(', ') : 'all'}</td>
+                  <td data-label="Last used">{ago(t.last_used_at)}</td>
+                  <td data-label="Expires">{t.expires_at ? day(t.expires_at) : 'never'}</td>
                   <td className="right"><button type="button" className="btn small" aria-label={`Delete ${t.name}`} onClick={() => setRemoving({ id: t.id, name: t.name, app: false })}>Delete</button></td>
                 </tr>
               ))}
@@ -140,14 +140,14 @@ function Tokens() {
         <Problem error={grants.error} />
         {grants.data && grants.data.length > 0 && (
           <div className="scroll-x">
-            <table className="table mono">
+            <table className="table mono stacks">
               <thead><tr><th scope="col">App</th><th scope="col">May</th><th scope="col">Last used</th><th><span className="sr">Actions</span></th></tr></thead>
               <tbody>
                 {grants.data.map((g) => (
                   <tr key={g.id}>
                     <td><b>{g.client_name}</b><span className="under">{g.redirect_host}{g.created_by ? `, by ${g.created_by}` : ''}</span></td>
-                    <td>{g.scopes.join(', ')}</td>
-                    <td>{ago(g.last_used_at)}</td>
+                    <td data-label="May">{g.scopes.join(', ')}</td>
+                    <td data-label="Last used">{ago(g.last_used_at)}</td>
                     <td className="right"><button type="button" className="btn small" aria-label={`Disconnect ${g.client_name}`} onClick={() => setRemoving({ id: g.id, name: g.client_name, app: true })}>Disconnect</button></td>
                   </tr>
                 ))}
@@ -334,7 +334,7 @@ function Audit() {
       <p className="lead">Sign-ins, tokens, members and every change to datasets, dashboards and monitors, newest first.</p>
       <Problem error={first.error ?? more.error} />
       <div className="scroll-x">
-        <table className="table mono audit">
+        <table className="table mono stacks">
           <thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Address</th></tr></thead>
           <tbody>
             {items.map((a) => (

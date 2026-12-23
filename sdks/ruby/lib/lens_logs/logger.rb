@@ -130,6 +130,13 @@ module LensLogs
       nil
     end
 
+    # @api private
+    # An event that began at an earlier time.
+    def record(at, level, message, fields)
+      severity = NUMBERS.fetch(level.to_s)
+      write(severity, message, nil, fields, at:) if severity >= self.level
+    end
+
     protected
 
     attr_writer :bound
@@ -141,7 +148,7 @@ module LensLogs
       value unless value.empty?
     end
 
-    def write(severity, message, program, *fields)
+    def write(severity, message, program, *fields, at: Time.now)
       # Log lines of an HTTP client that the app instrumented must not cause new requests.
       return true if Thread.current[:lens_logs_sender]
 
@@ -161,7 +168,7 @@ module LensLogs
 
       level = NAMES.fetch(severity, "info")
       if @transport
-        @transport.enqueue(@encoder.json(level, message, all))
+        @transport.enqueue(@encoder.json(level, message, all, at))
       else
         $stderr.write(@encoder.line(level, message, all) << "\n")
       end

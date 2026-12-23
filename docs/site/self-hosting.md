@@ -86,7 +86,7 @@ The folder `deploy/` in the repository has a compose file and notes for running 
 | `LENS_FREE_RETENTION_DAYS` | 30 | longest retention |
 | `LENS_FREE_DATASETS` | 20 | datasets per organisation |
 | `LENS_MAX_DISK_GB` | 60 | above this, ingest answers 507. 0 for no limit |
-| `LENS_QUERY_MEMORY_MB` | 2048 | memory for queries |
+| `LENS_QUERY_MEMORY_MB` | 2048 | memory for queries. For moments the server can take twice as much in total |
 | `LENS_QUERY_THREADS` | half of the cores | threads for queries |
 | `LENS_MAIL_MODE` | `log` | `ses` sends mail, `log` prints it to the log |
 | `LENS_MAIL_FROM` | none | sender, like `Lens <lens@example.com>` |

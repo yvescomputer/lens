@@ -21,7 +21,7 @@ export function registerLens(options: RegisterOptions = {}): void {
   const { captureConsole: capture, ...rest } = options
   const release = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12)
   configure({
-    env: process.env.LENS_ENV ?? process.env.VERCEL_ENV ?? process.env.NODE_ENV,
+    env: process.env.LENS_ENV || process.env.VERCEL_ENV || process.env.NODE_ENV,
     ...rest,
     fields: { ...(release && { release }), ...rest.fields },
   })
@@ -73,7 +73,7 @@ export function withLens<A extends [Request, ...unknown[]], R>(
   options: RouteOptions<A> = {},
 ): (...args: A) => Promise<R> {
   return async (...args) => {
-    if (!lens.enabled('info')) return handler(...args)
+    if (!lens.enabled('error')) return handler(...args)
     const request = args[0]
     const path = pathOnly(request.url)
     const requestId = cleanId(request.headers.get('x-request-id') ?? request.headers.get('x-vercel-id')) ?? newSpanId()
@@ -83,11 +83,16 @@ export function withLens<A extends [Request, ...unknown[]], R>(
           `${request.method} ${options.route ?? path}`,
           { method: request.method, path, route: options.route, ...extra(options.fields, args), traceparent: request.headers.get('traceparent') },
           async (span) => {
-            const result = await handler(...args)
-            if (result instanceof Response) {
-              span.set({ http_status: result.status, ...(result.status >= 500 && { status: 'error' }) })
+            try {
+              const result = await handler(...args)
+              if (result instanceof Response) {
+                span.set({ http_status: result.status, ...(result.status >= 500 && { status: 'error' }) })
+              }
+              return result
+            } catch (error) {
+              span.set({ http_status: thrownStatus(error) })
+              throw error
             }
-            return result
           },
         ),
       )
@@ -95,6 +100,12 @@ export function withLens<A extends [Request, ...unknown[]], R>(
       finish()
     }
   }
+}
+
+/** redirect() and notFound() carry their status at the end of the digest: `NEXT_REDIRECT;replace;/login;307;`. */
+function thrownStatus(error: unknown): number | undefined {
+  if (!isControlFlow(error)) return 500
+  return Number(/;(\d{3});?$/.exec((error as { digest: string }).digest)?.[1]) || undefined
 }
 
 function extra<A extends unknown[]>(fields: RouteOptions<A>['fields'], args: A): Fields | undefined {

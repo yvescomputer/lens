@@ -103,8 +103,8 @@ button.key-name[aria-expanded='true']::after {
 }
 @media (pointer: coarse) {
   .value,
-  button.key-name {
-    min-height: 32px;
+  .tree .key-name {
+    padding-block: 6px;
   }
 }
 @media (max-width: 760px) {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yvescomputer/lens/internal/core"
+	"github.com/yvescomputer/lens/internal/httpx"
 	"github.com/yvescomputer/lens/internal/lql"
 )
 
@@ -18,6 +20,7 @@ const (
 	maxSavedPerOrg      = 1000
 	maxDashboardsPerOrg = 200
 	maxPanels           = 50
+	maxStoredText       = 4 << 20 // saved queries of one org, and the same again for its dashboards
 )
 
 var vizKinds = []string{"line", "bar", "area", "stat", "table", "logs"}
@@ -48,15 +51,29 @@ func (a *API) checkQuery(ctx context.Context, p *core.Principal, query string) (
 	return dataset, err
 }
 
-func (a *API) countRows(ctx context.Context, table, orgID string, limit int, what string) error {
-	var n int
-	if err := a.db.QueryRowContext(ctx, `SELECT count(*) FROM `+table+` WHERE org_id=?`, orgID).Scan(&n); err != nil {
-		return err
-	}
-	if n >= limit {
-		return core.Errorf(403, "limit_reached", fmt.Sprintf("This organisation already has %d %s, which is the limit.", n, what), "Delete some that are no longer used.")
-	}
-	return nil
+// keep writes the row id after checking, in one transaction, how many other rows and how much text
+// the org already has in the table.
+func (a *API) keep(ctx context.Context, table, column, orgID, id, text string, limit int, what, stmt string, args ...any) error {
+	return a.db.Tx(ctx, func(tx *sql.Tx) error {
+		var n, size int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*), ifnull(sum(length(CAST(`+column+` AS BLOB))), 0) FROM `+table+` WHERE org_id=? AND id<>?`, orgID, id).Scan(&n, &size); err != nil {
+			return err
+		}
+		if n >= limit {
+			return core.Errorf(403, "limit_reached", fmt.Sprintf("This organisation already has %d %s, which is the limit.", n, what), "Delete some that are no longer used.")
+		}
+		if size+len(text) > maxStoredText {
+			return core.Errorf(403, "limit_reached", "The queries in the "+what+" of this organisation would take more than 4 MB.", "Shorten some, or delete some that are no longer used.")
+		}
+		res, err := tx.ExecContext(ctx, stmt, args...)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return notFound(strings.TrimSuffix(strings.Replace(what, "queries", "query", 1), "s"))
+		}
+		return nil
+	})
 }
 
 func (a *API) deleteRow(ctx context.Context, table, orgID, id, what string) error {
@@ -125,10 +142,7 @@ func (a *API) CreateSaved(ctx context.Context, p *core.Principal, r *http.Reques
 	if _, err := a.checkQuery(ctx, p, in.Query); err != nil {
 		return nil, err
 	}
-	if err := a.countRows(ctx, "saved_queries", p.OrgID, maxSavedPerOrg, "saved queries"); err != nil {
-		return nil, err
-	}
-	if _, err := a.db.ExecContext(ctx, `INSERT INTO saved_queries (id, org_id, name, query, time_range, created_at) VALUES (?,?,?,?,?,?)`,
+	if err := a.keep(ctx, "saved_queries", "query", p.OrgID, s.ID, s.Query, maxSavedPerOrg, "saved queries", `INSERT INTO saved_queries (id, org_id, name, query, time_range, created_at) VALUES (?,?,?,?,?,?)`,
 		s.ID, p.OrgID, s.Name, s.Query, s.Range, s.CreatedAt.UnixMilli()); err != nil {
 		return nil, err
 	}
@@ -160,7 +174,7 @@ func (a *API) UpdateSaved(ctx context.Context, p *core.Principal, r *http.Reques
 		}
 		s.Query = *in.Query
 	}
-	if _, err := a.db.ExecContext(ctx, `UPDATE saved_queries SET name=?, query=?, time_range=? WHERE org_id=? AND id=?`, s.Name, s.Query, s.Range, p.OrgID, id); err != nil {
+	if err := a.keep(ctx, "saved_queries", "query", p.OrgID, id, s.Query, maxSavedPerOrg, "saved queries", `UPDATE saved_queries SET name=?, query=?, time_range=? WHERE org_id=? AND id=?`, s.Name, s.Query, s.Range, p.OrgID, id); err != nil {
 		return nil, err
 	}
 	a.identity.Audit(ctx, p, r, "saved_query.update", id, map[string]any{"name": s.Name})
@@ -308,14 +322,11 @@ func (a *API) CreateDashboard(ctx context.Context, p *core.Principal, r *http.Re
 	if d.Panels, err = a.checkPanels(ctx, p, in.Panels, nil); err != nil {
 		return nil, err
 	}
-	if err := a.countRows(ctx, "dashboards", p.OrgID, maxDashboardsPerOrg, "dashboards"); err != nil {
-		return nil, err
-	}
-	panels, err := json.Marshal(d.Panels)
+	panels, err := httpx.Encode(d.Panels)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.db.ExecContext(ctx, `INSERT INTO dashboards (id, org_id, name, time_range, panels, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
+	if err := a.keep(ctx, "dashboards", "panels", p.OrgID, d.ID, string(panels), maxDashboardsPerOrg, "dashboards", `INSERT INTO dashboards (id, org_id, name, time_range, panels, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
 		d.ID, p.OrgID, d.Name, d.Range, string(panels), now.UnixMilli(), now.UnixMilli()); err != nil {
 		return nil, err
 	}
@@ -347,17 +358,13 @@ func (a *API) UpdateDashboard(ctx context.Context, p *core.Principal, r *http.Re
 		}
 	}
 	d.UpdatedAt = a.now().UTC().Truncate(time.Millisecond)
-	panels, err := json.Marshal(d.Panels)
+	panels, err := httpx.Encode(d.Panels)
 	if err != nil {
 		return nil, err
 	}
-	res, err := a.db.ExecContext(ctx, `UPDATE dashboards SET name=?, time_range=?, panels=?, updated_at=? WHERE org_id=? AND id=?`,
-		d.Name, d.Range, string(panels), d.UpdatedAt.UnixMilli(), p.OrgID, id)
-	if err != nil {
+	if err := a.keep(ctx, "dashboards", "panels", p.OrgID, id, string(panels), maxDashboardsPerOrg, "dashboards", `UPDATE dashboards SET name=?, time_range=?, panels=?, updated_at=? WHERE org_id=? AND id=?`,
+		d.Name, d.Range, string(panels), d.UpdatedAt.UnixMilli(), p.OrgID, id); err != nil {
 		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, notFound("dashboard")
 	}
 	a.identity.Audit(ctx, p, r, "dashboard.update", id, map[string]any{"name": d.Name})
 	return d, nil

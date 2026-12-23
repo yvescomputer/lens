@@ -7,10 +7,10 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -232,20 +232,15 @@ func (w *wal) replay(fn func(f *walFile, seq uint64, payload []byte) error, dama
 }
 
 func (w *wal) replayFile(wf *walFile, fn func(*walFile, uint64, []byte) error, damaged func(string, uint64)) error {
-	f, err := os.Open(wf.path)
+	data, err := os.ReadFile(wf.path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	wf.size = info.Size()
-	start := make([]byte, walFileStart)
-	if _, err := io.ReadFull(f, start); err != nil {
+	wf.size = int64(len(data))
+	if len(data) < walFileStart {
 		return nil // crashed while creating the file, before any commit
 	}
+	start := data[:walFileStart]
 	header := start[:walHeaderSize]
 	if string(header[:len(walMagic)]) != walMagic {
 		return fmt.Errorf("%s is not a Lens log file", wf.path)
@@ -260,28 +255,30 @@ func (w *wal) replayFile(wf *walFile, fn func(*walFile, uint64, []byte) error, d
 	first := binary.BigEndian.Uint64(header[len(walMagic)+32:])
 	w.next = max(w.next, first)
 	var lost []uint64
-	left := info.Size() - int64(walFileStart)
-	for i := uint64(0); left >= 4; i++ {
-		var lenBuf [4]byte
-		if _, err := io.ReadFull(f, lenBuf[:]); err != nil {
-			return err
-		}
-		size := binary.BigEndian.Uint32(lenBuf[:])
-		if left -= 4 + int64(size); left < 0 || int(size) < aead.Overhead() || size > walMaxFrame {
-			w.next = max(w.next, first+i+1)
-			break // torn tail
-		}
-		frame := make([]byte, size)
-		if _, err := io.ReadFull(f, frame); err != nil {
-			return err
-		}
+	data = data[walFileStart:]
+	for i := uint64(0); len(data) >= 4; i++ {
 		seq := first + i
 		w.next = max(w.next, seq+1)
-		payload, err := aead.Open(frame[:0], frameNonce(i), frame, frameData(seq, size))
+		size := binary.BigEndian.Uint32(data)
+		whole := int(size) >= aead.Overhead() && int(size) <= len(data)-4
+		var payload []byte
+		err := errTorn
+		if whole {
+			payload, err = aead.Open(nil, frameNonce(i), data[4:4+size], frameData(seq, size))
+		}
 		if err != nil {
+			// The length may be what is damaged, so the next record is searched for.
+			if next := nextFrame(aead, i+1, seq+1, data); next != nil {
+				data = next
+			} else if whole {
+				data = data[4+size:]
+			} else {
+				break // the end of an unfinished write
+			}
 			lost = append(lost, seq)
 			continue
 		}
+		data = data[4+size:]
 		for _, s := range lost {
 			damaged(wf.path, s)
 		}
@@ -293,6 +290,30 @@ func (w *wal) replayFile(wf *walFile, fn func(*walFile, uint64, []byte) error, d
 	if len(lost) > 1 {
 		// More than the one frame a crash can tear: refuse to run rather than drop events.
 		return fmt.Errorf("%s: the last %d log records are damaged", wf.path, len(lost))
+	}
+	return nil
+}
+
+var errTorn = errors.New("unfinished record")
+
+// nextFrame finds frame i in data when damage hides where it starts. A commit begins with the
+// length and the letters of an org id, which one block of the key stream is enough to see, so
+// only likely places are decrypted.
+func nextFrame(aead cipher.AEAD, i, seq uint64, data []byte) []byte {
+	stream := aead.Seal(nil, frameNonce(i), make([]byte, 16), nil)[:16]
+	var text [16]byte
+	for at := 4; at+4+len(text)+aead.Overhead() <= len(data); at++ {
+		size := binary.BigEndian.Uint32(data[at:])
+		if int(size) < len(text)+aead.Overhead() || int(size) > len(data)-at-4 {
+			continue
+		}
+		subtle.XORBytes(text[:], data[at+4:], stream)
+		if n := int(text[0]); n == 0 || !idShape.Match(text[1:1+min(n, 15)]) {
+			continue
+		}
+		if _, err := aead.Open(nil, frameNonce(i), data[at+4:at+4+int(size)], frameData(seq, size)); err == nil {
+			return data[at:]
+		}
 	}
 	return nil
 }

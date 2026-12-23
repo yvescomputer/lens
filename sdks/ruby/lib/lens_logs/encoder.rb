@@ -18,8 +18,7 @@ module LensLogs
     end
 
     # One event as a line of JSON. fields has string keys.
-    def json(level, message, fields)
-      at = Time.now
+    def json(level, message, fields, at = Time.now)
       head = { "_id" => format("%012x", (at.to_r * 1000).to_i) + SecureRandom.hex(10), "_time" => Values.time(at),
                "level" => level, "message" => Values.text(message) }
       json = JSON.generate(head.merge(convert(fields)))

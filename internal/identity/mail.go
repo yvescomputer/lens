@@ -70,8 +70,13 @@ func (s *Service) queueMail(ctx context.Context, m core.Mail, lifetime time.Dura
 }
 
 // mailTo is for mails that accompany an action which already happened: a failure is logged,
-// not returned.
+// not returned. Repeats of one kind are limited, because anyone can loop over an action that
+// sends a mail. Kinds count separately, so a flood of one cannot hide another.
 func (s *Service) mailTo(ctx context.Context, lifetime time.Duration, m core.Mail) {
+	if _, err := s.limits.take(limitKey{"notice:" + m.To + ":" + m.Subject, policy{free: 20, base: 10 * time.Minute, max: time.Hour, forget: 24 * time.Hour}}); err != nil {
+		slog.WarnContext(ctx, "mail left out: too many of this kind", "subject", m.Subject)
+		return
+	}
 	if err := s.queueMail(ctx, m, lifetime); err != nil {
 		slog.ErrorContext(ctx, "queueing mail failed", "subject", redactDigits(m.Subject), "error", err)
 	}

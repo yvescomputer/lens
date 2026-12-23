@@ -14,7 +14,7 @@ import (
 	"github.com/yvescomputer/lens/docs/site"
 )
 
-const index = `<!doctype html><html><head><title>Lens</title><meta name="description" content="Logs." /></head><body><div id="root"></div>` + "<!-- " + `padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding
+const index = `<!doctype html><html><head><title>Lens</title><meta name="description" content="Logs." /><meta property="og:image" content="/og.png" /></head><body><div id="root"></div>` + "<!-- " + `padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding
 padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding
 padding padding padding padding padding padding padding padding padding padding padding padding padding padding padding --></body></html>`
 
@@ -57,6 +57,7 @@ func TestFiles(t *testing.T) {
 		contains     string
 	}{
 		{"/", "text/html", 200, "text/html", revalidate, `id="root"`},
+		{"/", "text/html", 200, "text/html", revalidate, `content="https://logs.example.com/og.png"`},
 		{"/app/explore", "text/html", 200, "text/html", revalidate, `id="root"`},
 		{"/oauth/consent", "text/html", 200, "text/html", revalidate, `id="root"`},
 		{"/index.html", "text/html", 404, "text/plain", "", ""},

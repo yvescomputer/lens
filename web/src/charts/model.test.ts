@@ -20,6 +20,9 @@ it('uses the group as the series name when there is one number', () => {
 it('treats a leading number as the group of a bar chart', () => {
   expect(barModel(result([['status', 'long'], ['n', 'long']], [[200, 9], [502, 1]]))).toEqual([{ name: '200', value: 9 }, { name: '502', value: 1 }])
 })
+it('keeps a group with nothing to measure apart from a zero', () => {
+  expect(barModel(result([['service', 'string'], ['avg', 'real']], [['web', 0], ['auth', null]]))).toEqual([{ name: 'web', value: 0 }, { name: 'auth', value: null }])
+})
 it('reads a single number like monitors do', () => {
   expect(statOf(result([['n', 'long']], [[4], [7]]))).toBe(7)
   expect(statOf(result([['message', 'string']], [['a'], ['b']]))).toBe(2)

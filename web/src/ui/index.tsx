@@ -82,6 +82,11 @@ export function Problem({ error, children }: { error?: ApiError; children?: Reac
   )
 }
 
+/** What the server noticed about a query that ran, such as a field name that no event has. */
+export function Warnings({ of }: { of?: string[] }) {
+  return of?.length ? <div className="notice" role="status">{of.map((w) => <p key={w}>{ticked(w)}</p>)}</div> : null
+}
+
 /* Form pieces */
 type FieldProps = Omit<ComponentProps<'input'>, 'children'> & { label: string; help?: ReactNode; problem?: string }
 

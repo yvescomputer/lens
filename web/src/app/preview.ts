@@ -27,6 +27,7 @@ export interface Preview {
   model: TimeModel
   /** True when only some windows were looked at. */
   sampled: boolean
+  warnings?: string[]
 }
 
 const SAMPLES = 24
@@ -46,16 +47,20 @@ export async function preview(source: Pick<LogSource, 'query'>, q: string, windo
       model.series.forEach((s) => s.values.pop())
       model.end = model.times.at(-1)! + size
     }
-    return { model: model ?? flat(start, now, size), sampled: false }
+    return { model: model ?? flat(start, now, size), sampled: false, warnings: r.warnings }
   }
   const step = length / SAMPLES
   const times = Array.from({ length: SAMPLES }, (_, i) => now - (SAMPLES - 1 - i) * step)
   const values: (number | null)[] = []
+  let warnings: string[] | undefined
   for (let i = 0; i < times.length; i += 4) {
     values.push(...(await Promise.all(times.slice(i, i + 4).map((t) =>
-      source.query({ query: q, start: new Date(t - size).toISOString(), end: new Date(t).toISOString() }, signal).then(statOf)))))
+      source.query({ query: q, start: new Date(t - size).toISOString(), end: new Date(t).toISOString() }, signal).then((r) => {
+        warnings = r.warnings
+        return statOf(r)
+      })))))
   }
-  return { model: { times, step, start: times[0]!, end: now, series: [{ name: 'value', values }] }, sampled: true }
+  return { model: { times, step, start: times[0]!, end: now, series: [{ name: 'value', values }] }, sampled: true, warnings }
 }
 
 function flat(start: number, end: number, step: number): TimeModel {

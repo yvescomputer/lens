@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,9 +19,17 @@ import (
 )
 
 const (
-	compactMin     = 6         // segments of similar size that are worth merging
-	compactMaxRaw  = 512 << 20 // uncompressed bytes in one merged segment
-	compactPastDay = 2         // a finished day is merged when it has this many small segments
+	compactMin     = 6  // segments of similar size that are worth merging
+	compactPastDay = 2  // a finished day is merged when it has this many small segments
+	flushRound     = 16 // datasets flushed before looking again which ones are due
+
+	// DuckDB 2.0.1 fails to read an encrypted column when a query skips one of its pages.
+	// (It moves on by the size of the page without the 32 bytes that encryption adds. Later
+	// versions have a fix.) Pages end at 100,000,000 bytes and segments below that have one
+	// page per column, which is never skipped to get to another. A part grows by a batch at
+	// most once it is over partText, and batches have up to 40 MB.
+	maxSegmentText = 95_000_000
+	partText       = 48 << 20
 )
 
 func (e *Engine) maintainLoop() {
@@ -33,12 +42,50 @@ func (e *Engine) maintainLoop() {
 		case <-tick.C:
 		case <-e.kick:
 		}
-		for _, d := range e.dueForFlush() {
-			if err := e.flush(e.ctx, d); err != nil && e.ctx.Err() == nil {
+		due := e.dueForFlush()
+		if len(due) > flushRound { // look again before the rest, a busy dataset must not wait for many small ones
+			due = due[:flushRound]
+			e.wake()
+		}
+		for _, d := range due {
+			if !d.maintain.TryLock() {
+				continue // being merged, the next round gets it
+			}
+			err := e.flushLocked(e.ctx, d)
+			d.maintain.Unlock()
+			if err != nil && e.ctx.Err() == nil {
 				e.log.Error("flush failed, the events stay in the log", "dataset", d.id, "error", err)
 				e.pause(time.Second)
 				continue
 			}
+			e.mu.Lock()
+			d.grown = true
+			e.mu.Unlock()
+		}
+	}
+}
+
+// mergeLoop compacts apart from maintainLoop, because merging a day can take seconds and
+// flushing makes room for everyone's new events.
+func (e *Engine) mergeLoop() {
+	tick := time.NewTicker(min(e.opt.FlushEvery/4, time.Second))
+	defer tick.Stop()
+	for {
+		select {
+		case <-e.ctx.Done():
+			return
+		case <-tick.C:
+		}
+		var grown []*dataset
+		e.mu.Lock()
+		for _, d := range e.datasets {
+			if d.grown {
+				grown = append(grown, d)
+				d.grown = false
+			}
+		}
+		e.mu.Unlock()
+		for _, d := range grown {
 			for e.ctx.Err() == nil { // merge until nothing is worth merging
 				merged, err := e.compact(e.ctx, d, time.Now())
 				if err != nil && e.ctx.Err() == nil {
@@ -87,6 +134,10 @@ func (e *Engine) dueForFlush() []*dataset {
 func (e *Engine) flush(ctx context.Context, d *dataset) error {
 	d.maintain.Lock()
 	defer d.maintain.Unlock()
+	return e.flushLocked(ctx, d)
+}
+
+func (e *Engine) flushLocked(ctx context.Context, d *dataset) error {
 	e.commitMu.Lock()
 	e.mu.Lock()
 	if d.sealed == nil {
@@ -101,11 +152,7 @@ func (e *Engine) flush(ctx context.Context, d *dataset) error {
 	if err := e.load(ctx, d); err != nil {
 		return err
 	}
-	days := make([]int64, 0, len(g.days))
-	for day := range g.days {
-		days = append(days, day)
-	}
-	slices.Sort(days)
+	parts := slices.SortedFunc(maps.Keys(g.parts), func(a, b dayPart) int { return cmp.Or(cmp.Compare(a.day, b.day), cmp.Compare(a.n, b.n)) })
 	var segs []*segment
 	discard := func() {
 		for _, s := range segs {
@@ -113,12 +160,23 @@ func (e *Engine) flush(ctx context.Context, d *dataset) error {
 			e.keys.release(s.slot)
 		}
 	}
-	for _, day := range days {
-		st := g.days[day]
+	for _, p := range parts {
+		st, day := g.parts[p], p.day
 		cols := chooseColumns(st)
 		src := &source{rel: g.table, json: "attrs", stats: []*stats{st}}
 		where := fmt.Sprintf(" WHERE _time >= make_timestamp(%d) AND _time < make_timestamp(%d)", day*dayMicros, (day+1)*dayMicros)
+		if p.n > 0 {
+			where += fmt.Sprintf(" AND _seq > %d", g.starts[p.n-1])
+		}
+		if p.n < len(g.starts) {
+			where += fmt.Sprintf(" AND _seq <= %d", g.starts[p.n])
+		}
 		s, err := e.writeSegment(ctx, d, day, st, cols, transform(src, cols, where))
+		if outOfMemory(err) {
+			// Large lists take many times their size while their events are taken apart. Without
+			// columns nothing is parsed, so this works whenever the rows fit in memory at all.
+			s, err = e.writeSegment(ctx, d, day, st, nil, transform(src, nil, where))
+		}
 		if err != nil {
 			discard()
 			return err
@@ -288,7 +346,7 @@ func (e *Engine) writeSegment(ctx context.Context, d *dataset, day int64, st *st
 	if err != nil {
 		return nil, err
 	}
-	s := &segment{id: core.NewID("seg"), day: day, rows: st.rows, raw: st.raw, min: st.min, max: st.max, meta: &segMeta{Cols: cols, Stats: st}}
+	s := &segment{id: core.NewID("seg"), day: day, rows: st.rows, raw: st.raw, size: st.Size, min: st.min, max: st.max, meta: &segMeta{Cols: cols, Stats: st}}
 	s.path = filepath.Join(d.org, d.id, time.UnixMicro(day*dayMicros).UTC().Format(time.DateOnly), s.id+".parquet")
 	s.index()
 	fileKey, err := segmentKey(key, s.id)
@@ -316,7 +374,7 @@ func (e *Engine) writeSegment(ctx context.Context, d *dataset, day int64, st *st
 	for _, order := range []string{" ORDER BY service, _time", ""} {
 		_, err = e.db.ExecContext(ctx, "COPY ("+query+order+") TO "+quote(tmp)+
 			" (FORMAT parquet, PARQUET_VERSION v2, COMPRESSION zstd, USE_TMP_FILE false, ENCRYPTION_CONFIG "+enc+")")
-		if err == nil || !strings.Contains(err.Error(), "Out of Memory") {
+		if !outOfMemory(err) {
 			break
 		}
 	}
@@ -350,6 +408,8 @@ func (e *Engine) writeSegment(ctx context.Context, d *dataset, day int64, st *st
 	}
 	return s, nil
 }
+
+func outOfMemory(err error) bool { return err != nil && strings.Contains(err.Error(), "Out of Memory") }
 
 func syncFile(path string) (os.FileInfo, error) {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
@@ -397,10 +457,10 @@ func (e *Engine) register(ctx context.Context, d *dataset, add, remove []*segmen
 }
 
 // pickCompaction returns segments of one day that should become one, or nil.
-func pickCompaction(segs []*segment, today, maxRaw int64) []*segment {
+func pickCompaction(segs []*segment, today, limit int64) []*segment {
 	days := map[int64][]*segment{}
 	for _, s := range segs {
-		if s.raw < maxRaw/2 {
+		if s.size < limit/2 {
 			days[s.day] = append(days[s.day], s)
 		}
 	}
@@ -411,20 +471,23 @@ func pickCompaction(segs []*segment, today, maxRaw int64) []*segment {
 	slices.Sort(keys)
 	for _, day := range keys {
 		small := days[day]
-		slices.SortFunc(small, func(a, b *segment) int { return cmp.Compare(a.raw, b.raw) })
+		slices.SortFunc(small, func(a, b *segment) int { return cmp.Compare(a.size, b.size) })
 		need := compactMin
 		if day < today {
 			need = compactPastDay
 		}
 		// Merge a run of similar sizes, so that every event is rewritten only a few times.
 		var run []*segment
-		var raw int64
+		var size int64
 		for _, s := range small {
-			similar := day < today || raw == 0 || s.raw <= max(2*raw, 64<<10)
-			if !similar || raw+s.raw > maxRaw || len(run) >= 100 {
+			similar := size == 0 || s.size <= max(2*size, 64<<10)
+			if day < today { // aim for fewer files, but do not rewrite a whole day for every late event
+				similar = size == 0 || s.size <= max(8*size, 64<<10)
+			}
+			if !similar || size+s.size > limit || len(run) >= 100 {
 				break
 			}
-			run, raw = append(run, s), raw+s.raw
+			run, size = append(run, s), size+s.size
 		}
 		if len(run) >= need {
 			return run
@@ -437,10 +500,13 @@ func pickCompaction(segs []*segment, today, maxRaw int64) []*segment {
 func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, error) {
 	d.maintain.Lock()
 	defer d.maintain.Unlock()
-	maxRaw := min(compactMaxRaw, int64(e.opt.MemoryMB)<<20/10)
+	if err := e.load(ctx, d); err != nil {
+		return false, err
+	}
 	e.mu.Lock()
 	// The day is over for this purpose once late events have stopped coming.
-	run := pickCompaction(d.segs, dayOf(now.Add(-2*time.Hour).UnixMicro()), maxRaw)
+	ready := slices.DeleteFunc(slices.Clone(d.segs), func(s *segment) bool { return now.Before(s.rest) })
+	run := pickCompaction(ready, dayOf(now.Add(-2*time.Hour).UnixMicro()), min(maxSegmentText, int64(e.opt.MemoryMB)<<20/10))
 	for _, s := range run {
 		s.refs++
 	}
@@ -449,9 +515,6 @@ func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, 
 		return false, nil
 	}
 	defer e.release(nil, run)
-	if err := e.load(ctx, d); err != nil {
-		return false, err
-	}
 	if err := e.registerKeys(ctx, d, run); err != nil {
 		return false, err
 	}
@@ -467,6 +530,13 @@ func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, 
 		parts[i] = "(" + transform(e.segmentSource(s, false), cols, "") + ")"
 	}
 	s, err := e.writeSegment(ctx, d, run[0].day, merged, cols, "SELECT * FROM ("+strings.Join(parts, " UNION ALL ")+")")
+	if err != nil { // too large for the memory or damaged: do not try the same again after every flush
+		e.mu.Lock()
+		for _, x := range run {
+			x.rest = now.Add(time.Hour)
+		}
+		e.mu.Unlock()
+	}
 	if err != nil {
 		return false, err
 	}
@@ -546,6 +616,7 @@ func (e *Engine) retire(ctx context.Context, d *dataset, segs []*segment, seq *u
 	}
 	d.relearn()
 	e.mu.Unlock()
+	e.hook("segments-retired")
 	e.deleteFiles(files)
 	return nil
 }

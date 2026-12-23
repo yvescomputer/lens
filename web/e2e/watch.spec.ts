@@ -66,3 +66,29 @@ test('goes anywhere from the command palette', async ({ page }) => {
   await page.keyboard.press('?')
   await expect(page.getByRole('dialog', { name: /Keyboard/ })).toBeVisible()
 })
+
+test('shows the webhook secret again on the page of the monitor', async ({ page }) => {
+  await page.goto('/app/monitors/new?q=' + encodeURIComponent("['shop']\n| where level == \"error\""))
+  await page.getByLabel('Name').fill('Hooked')
+  await page.getByLabel('Webhook').fill('https://example.com/hook')
+  await page.getByRole('button', { name: 'Start watching' }).click()
+  const secret = await page.getByRole('dialog').locator('pre').innerText()
+  await page.getByRole('button', { name: 'I stored it' }).click()
+  await page.getByText('Show the secret that signs its messages').click()
+  await expect(page.getByText(secret.trim())).toBeVisible()
+})
+
+test('offers a way on when there is nothing to watch yet', async ({ page, as }, info) => {
+  await as(`new-${info.testId}@example.com`)
+  await page.goto('/app/monitors/new')
+  await expect(page.getByRole('heading', { name: 'Nothing to watch yet' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Send the first log' })).toHaveAttribute('href', '/app/connect')
+})
+
+test('leads back from things that do not exist', async ({ page }) => {
+  for (const [kind, name] of [['monitors', 'Monitors'], ['dashboards', 'Dashboards'], ['datasets', 'Datasets']] as const) {
+    await page.goto(`/app/${kind}/nope`)
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.locator('main').getByRole('link', { name })).toBeVisible()
+  }
+})

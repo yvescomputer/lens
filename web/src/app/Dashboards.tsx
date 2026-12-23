@@ -121,7 +121,7 @@ function Board({ id }: { id: string }) {
     await api.deleteDashboard(id)
     navigate('/app/dashboards')
   })
-  if (board.error) return <div className="page"><Problem error={board.error} /></div>
+  if (board.error) return <div className="page"><p><A className="crumb" href="/app/dashboards">Dashboards</A></p><Problem error={board.error} /></div>
   if (!d) return null
 
   const change = (panels: Panel[]) => setDraft({ ...d, panels })

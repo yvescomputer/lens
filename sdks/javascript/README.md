@@ -5,12 +5,10 @@ Runs on Node 20.16+, Bun, Deno, Cloudflare Workers, Vercel (Node and Edge), Conv
 
 ## Install
 
-The package is not on npm yet. Build a tarball from the repository and install that:
+The package is not on npm yet. Install it from the GitHub release, which works with npm, pnpm, yarn and bun:
 
 ```sh
-git clone https://github.com/yvescomputer/lens
-cd lens/sdks/javascript && npm ci && npm pack
-cd /path/to/your/app && npm install /path/to/lens/sdks/javascript/yvescomputer-lens-0.1.0.tgz
+npm install https://github.com/yvescomputer/lens/releases/download/v0.1.0/yvescomputer-lens-0.1.0.tgz
 ```
 
 ## Start
@@ -161,17 +159,25 @@ export const ship = internalAction({ args: { lines: v.array(v.string()) }, handl
 
 ```ts
 // convex/orders.ts
+import { v } from 'convex/values'
+import type { Id } from './_generated/dataModel'
+import { action } from './_generated/server'
+import { log } from './lens'
+
 export const pay = action({
   args: { id: v.id('orders') },
-  handler: log.action('orders:pay', async (ctx, { id }) => {
+  handler: log.action('orders:pay', async (ctx, { id }: { id: Id<'orders'> }) => {
     ctx.log.info('paying', { id })
   }),
 })
 ```
 
-- `log.action` sends before the action returns.
-- `log.mutation` hands the events to `ship` through the scheduler. If the mutation throws, Convex rolls the scheduling back, so they are printed to the Convex logs.
+Write the type of the arguments as shown, TypeScript cannot infer it through the wrapper.
+
+- `log.action` sends before the action returns, and waits 2 s at most (`closeTimeoutMs`) when Lens cannot be reached.
+- `log.mutation` hands the events to `ship` through the scheduler, which costs one function call when the handler logged something and none when it did not. If the mutation throws, Convex rolls the scheduling back, so they are printed to the Convex logs.
 - `log.query` only prints: queries can neither use the network nor schedule.
+- In an action you can also use `createLens()` and `await log.close()`. In a query or mutation such a logger prints instead of sending.
 
 Set `LENS_TOKEN` and `LENS_DATASET` with `npx convex env set`.
 

@@ -76,14 +76,15 @@ export function timeModel(r: QueryResult, known?: number): TimeModel | undefined
 
 export interface Bar {
   name: string
-  value: number
+  /** Null when there was nothing to measure, which is not zero. */
+  value: number | null
 }
 
 export function barModel(r: QueryResult): Bar[] | undefined {
   const s = shapeOf(r)
   const v = s.values[0]
   if (s.time >= 0 || v === undefined || !s.groups.length) return
-  return r.rows.map((row) => ({ name: nameOf(r, { ...s, values: [v] }, row, v), value: Number(row[v] ?? 0) }))
+  return r.rows.map((row) => ({ name: nameOf(r, { ...s, values: [v] }, row, v), value: row[v] === null || row[v] === undefined ? null : Number(row[v]) }))
 }
 
 /** Same rule as monitors: first numeric cell of the last row, or the row count. */

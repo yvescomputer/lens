@@ -22,6 +22,7 @@ const (
 	deviceLifetime  = 365 * 24 * time.Hour
 	touchEvery      = 5 * time.Minute // how often last_seen and last_used are written
 	maxSessions     = 50              // per user; the least recently used one ends
+	maxDevices      = 100             // per user; the one not seen for longest is forgotten
 )
 
 const (
@@ -290,6 +291,17 @@ func (s *Service) newSession(r *http.Request, u *user, client, how, ip, userAgen
 	return token, nil
 }
 
+// stillSignedIn is for changes that decide who can get in to an account. Checking a password
+// takes time. When the owner resets it meanwhile, a request from an ended session must not win.
+func (a *actor) stillSignedIn(ctx context.Context, tx *sql.Tx) error {
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM sessions WHERE id=?`, a.session.id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errUnauthorized("Your session has ended.")
+	}
+	return err
+}
+
 // rotate gives the current browser session a new secret after a change of password or
 // two-factor settings. Bearer sessions keep theirs: they are never sent without being asked
 // for, so they cannot be planted, and the apps would lose their login.
@@ -351,7 +363,8 @@ func (s *Service) rememberDevice(w http.ResponseWriter, r *http.Request, u *user
 				}
 			}
 		}
-		return nil
+		_, err := tx.Exec(`DELETE FROM devices WHERE user_id=? AND hash IN (SELECT hash FROM devices WHERE user_id=? ORDER BY last_seen_at DESC LIMIT -1 OFFSET ?)`, u.id, u.id, maxDevices)
+		return err
 	})
 	if err != nil {
 		return err

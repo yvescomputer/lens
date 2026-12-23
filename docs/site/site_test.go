@@ -180,6 +180,15 @@ func TestSelfHostedDocsNameTheirOwnServer(t *testing.T) {
 			t.Errorf("%s names the wrong server", name)
 		}
 	}
+	for _, p := range Pages() {
+		sets := strings.Count(p.Body, "LENS_TOKEN=lens_...\n")
+		if got := strings.Count(p.Markdown(own), "LENS_URL="+own+"\n"); got != sets {
+			t.Errorf("%s sets a token %d times and the server %d times, so logs would go to %s", p.Slug, sets, got, PublicOrigin)
+		}
+		if strings.Contains(p.Markdown(own), "default `"+own) || strings.Contains(p.Markdown(own), "| `"+own+"` |") {
+			t.Errorf("%s calls this server the default of a client", p.Slug)
+		}
+	}
 	index := LLMsTxt(own)
 	for _, p := range Pages() {
 		if !strings.Contains(index, own+"/docs/"+p.Slug+".md") {

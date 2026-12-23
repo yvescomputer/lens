@@ -1,6 +1,7 @@
 import type { Level } from './client.js'
 import { type Fields, isError } from './encode.js'
 import { lens as defaultLens, type Lens } from './lens.js'
+import { shared } from './runtime.js'
 
 const METHODS = { trace: 'trace', debug: 'debug', log: 'info', info: 'info', warn: 'warn', error: 'error' } as const
 
@@ -23,14 +24,14 @@ export function captureConsole(options: CaptureOptions = {}): () => void {
     const wrapped = function (this: unknown, ...args: unknown[]) {
       original.apply(console, args)
       if (busy) return
-      busy = true
+      busy = shared.captured = true
       try {
         const { message, fields } = readArguments(args)
         lens.log(METHODS[method] as Level, message, fields)
       } catch {
         // A getter in a logged object threw. The console has printed what it could.
       } finally {
-        busy = false
+        busy = shared.captured = false
       }
     }
     console[method] = wrapped

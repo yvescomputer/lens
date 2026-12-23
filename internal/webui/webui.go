@@ -72,7 +72,8 @@ func build(dist fs.FS, origin string) (*UI, error) {
 			return err
 		}
 		if name == "index.html" {
-			u.index = body
+			// Link previews need the whole address of the picture.
+			u.index = bytes.Replace(body, []byte(`content="/og.png"`), []byte(`content="`+html.EscapeString(origin)+`/og.png"`), 1)
 			return nil
 		}
 		cache := hourly

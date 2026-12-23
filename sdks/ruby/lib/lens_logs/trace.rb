@@ -29,10 +29,10 @@ module LensLogs
     end
 
     # @api private
-    def with_trace(trace, &)
+    def with_trace(trace, **more, &)
       before = Fiber[:lens_logs_trace]
       Fiber[:lens_logs_trace] = trace
-      with_context(trace_id: trace.trace_id, span_id: trace.span_id, &)
+      with_context(trace_id: trace.trace_id, span_id: trace.span_id, **more, &)
     ensure
       Fiber[:lens_logs_trace] = before
     end

@@ -16,14 +16,14 @@ const checkTimeout = 30 * time.Second
 
 // evaluate runs the query over the monitor's window. value is nil when the query returned no number,
 // for example an average over zero events.
-func (s *Service) evaluate(ctx context.Context, m *Monitor) (value *float64, err error) {
+func (s *Service) evaluate(ctx context.Context, m *Monitor) (value *float64, warnings []string, err error) {
 	window, err := ParseDuration(m.Window)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	aggregated, err := lql.HasAggregation(m.Query)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	query := m.Query
 	if !aggregated {
@@ -35,19 +35,19 @@ func (s *Service) evaluate(ctx context.Context, m *Monitor) (value *float64, err
 	res, err := s.engine.Query(ctx, core.QueryRequest{Query: query, Start: now.Add(-window), End: now, Limit: 50_000, Resolve: s.resolver(m.OrgID)})
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, core.Errorf(408, "query_timeout", "The query ran longer than 30 seconds.", "Use a shorter window or a narrower filter.")
+			return nil, nil, core.Errorf(408, "query_timeout", "The query ran longer than 30 seconds.", "Use a shorter window or a narrower filter.")
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	if len(res.Rows) == 0 {
-		return new(float64), nil // groups that match nothing count as zero
+		return new(float64), res.Warnings, nil // groups that match nothing count as zero
 	}
 	for _, cell := range res.Rows[len(res.Rows)-1] {
 		if f, ok := number(cell); ok {
-			return &f, nil
+			return &f, res.Warnings, nil
 		}
 	}
-	return nil, nil
+	return nil, res.Warnings, nil
 }
 
 func number(v any) (float64, bool) {

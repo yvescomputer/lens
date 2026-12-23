@@ -69,6 +69,9 @@ func (a *API) handle(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := a.authenticate(r)
 		if err == nil {
+			if rec, ok := w.(*recorder); ok {
+				rec.org = p.OrgID
+			}
 			err = h(w, r.WithContext(core.WithPrincipal(r.Context(), p)), p)
 		}
 		if err != nil {
@@ -99,6 +102,31 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 	httpx.Fail(w, r, err)
 }
 
+// maxQuietReply is the size up to which answers are not counted.
+const maxQuietReply = 64 << 10
+
+// send writes an answer. A client that reads slowly keeps it in memory for minutes, so large ones
+// count against the budget of the org.
+func send(w http.ResponseWriter, status int, contentType string, body []byte) error {
+	if rec, ok := w.(*recorder); ok && len(body) > maxQuietReply {
+		n := int64(len(body))
+		if !rec.replies.take(rec.org, n) {
+			return &rateLimited{5 * time.Second, "Too many large answers are being sent at once."}
+		}
+		defer rec.replies.give(rec.org, n)
+	}
+	httpx.Send(w, status, contentType, body)
+	return nil
+}
+
+func sendJSON(w http.ResponseWriter, status int, v any) error {
+	b, err := httpx.Encode(v)
+	if err != nil {
+		return err
+	}
+	return send(w, status, "application/json; charset=utf-8", b)
+}
+
 func items[T any](w http.ResponseWriter, list []T, err error) error {
 	if err != nil {
 		return err
@@ -106,15 +134,14 @@ func items[T any](w http.ResponseWriter, list []T, err error) error {
 	if list == nil {
 		list = []T{}
 	}
-	httpx.JSON(w, 200, map[string]any{"items": list})
-	return nil
+	return sendJSON(w, 200, map[string]any{"items": list})
 }
 
 func object[T any](w http.ResponseWriter, status int, v *T, err error) error {
-	if err == nil {
-		httpx.JSON(w, status, v)
+	if err != nil {
+		return err
 	}
-	return err
+	return sendJSON(w, status, v)
 }
 
 func list[T any](f func(context.Context, *core.Principal) ([]T, error)) handler {
@@ -254,13 +281,9 @@ func (a *API) query(w http.ResponseWriter, r *http.Request, p *core.Principal) e
 		return err
 	}
 	if in.Format == "markdown" {
-		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write([]byte(Markdown(res)))
-		return nil
+		return send(w, 200, "text/markdown; charset=utf-8", []byte(Markdown(res)))
 	}
-	httpx.JSON(w, 200, res)
-	return nil
+	return sendJSON(w, 200, res)
 }
 
 func (a *API) tail(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
@@ -377,6 +400,13 @@ func (a *API) ingest(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
+	if err := a.mayIngest(r.Context(), ds.OrgID); err != nil { // before the body costs anything
+		fail(err)
+		return
+	}
+	body := &countedBody{ReadCloser: r.Body, budget: a.bodies, key: ds.OrgID}
+	defer body.release()
+	r.Body = body
 	wire, err := ingest.ReadWire(w, r)
 	if err != nil {
 		fail(err)
@@ -403,18 +433,16 @@ func (a *API) ingest(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, map[string]any{"ingested": len(res.Events), "failed": failed, "failures": shown})
 }
 
-// parseAndStore runs in one of a few slots, because a body may take 50 MB once decompressed.
 func (a *API) parseAndStore(r *http.Request, ds core.DatasetRef, wire []byte) (res ingest.Result, err error) {
-	select {
-	case a.parsing <- struct{}{}:
-		defer func() { <-a.parsing }()
-	case <-r.Context().Done():
-		return res, r.Context().Err()
+	if !a.parses.acquire(r.Context(), ds.OrgID, parseWait) {
+		return res, waited(r.Context(), "This organisation sends too many batches at once.")
 	}
-	body, err := ingest.Decompress(r, wire)
+	defer a.parses.release(ds.OrgID)
+	body, leave, err := a.decompress(r, wire)
 	if err != nil {
 		return res, err
 	}
+	defer leave()
 	opt := ingest.Options{Now: a.now().UTC(), Retention: time.Duration(ds.RetentionDays) * 24 * time.Hour}
 	switch r.URL.Path {
 	case "/v1/logs":
@@ -428,7 +456,40 @@ func (a *API) parseAndStore(r *http.Request, ds core.DatasetRef, wire []byte) (r
 		return res, err
 	}
 	// Once accepted, the write finishes even if the client hangs up.
-	return res, a.Append(context.WithoutCancel(r.Context()), ds, res.Events, int64(len(body)))
+	// One resource repeated on every record can turn a kilobyte into 50 MB, which must not be free.
+	raw := max(len(body), res.Size/10)
+	return res, a.Append(context.WithoutCancel(r.Context()), ds, res.Events, int64(raw))
+}
+
+func waited(ctx context.Context, msg string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return &rateLimited{5 * time.Second, msg}
+}
+
+// decompress takes the narrowest lane the body fits in. The size is only known afterwards. leave
+// must be called when the events are not needed any more.
+func (a *API) decompress(r *http.Request, wire []byte) (body []byte, leave func(), err error) {
+	for _, l := range a.lanes {
+		t := time.NewTimer(parseWait)
+		defer t.Stop()
+		select {
+		case l.slots <- struct{}{}:
+		case <-t.C:
+			return nil, nil, waited(r.Context(), "The server is busy with other batches.")
+		case <-r.Context().Done():
+			return nil, nil, r.Context().Err()
+		}
+		if body, err = ingest.Decompress(r, wire, l.max); err == nil {
+			return body, func() { <-l.slots }, nil
+		}
+		<-l.slots
+		if !errors.Is(err, ingest.ErrTooLarge) {
+			break
+		}
+	}
+	return nil, nil, err
 }
 
 // ingestTarget finds the dataset, or creates it for callers that are not limited to certain datasets.

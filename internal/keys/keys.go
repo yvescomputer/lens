@@ -301,6 +301,16 @@ func (r *Ring) DataKey(ctx context.Context, orgID string) ([]byte, error) {
 // Destroy erases the org's data key for good, which makes all its stored data unreadable, also
 // in old copies of the segments. Later DataKey calls for the org return ErrDestroyed.
 func (r *Ring) Destroy(ctx context.Context, orgID string) error {
+	if err := r.erase(ctx, orgID); err != nil {
+		return err
+	}
+	if err := emptyLog(ctx, r.db); err != nil {
+		return fmt.Errorf("after key destruction: %w", err)
+	}
+	return nil
+}
+
+func (r *Ring) erase(ctx context.Context, orgID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now().UnixMilli()
@@ -311,9 +321,18 @@ func (r *Ring) Destroy(ctx context.Context, orgID string) error {
 	}
 	clear(r.orgs[orgID])
 	delete(r.orgs, orgID)
-	// The old page would otherwise stay in SQLite's write-ahead log until the next checkpoint.
-	if _, err := r.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
-		return fmt.Errorf("checkpoint after key destruction: %w", err)
+	return nil
+}
+
+// emptyLog removes old pages, and the keys on them, from SQLite's write-ahead log. SQLite does
+// not call it an error when a reader is in the way, it only says so in the answer.
+func emptyLog(ctx context.Context, db *store.DB) error {
+	var busy, frames, moved int
+	if err := db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &moved); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errors.New("old copies are still in the SQLite log, because the database is in use")
 	}
 	return nil
 }

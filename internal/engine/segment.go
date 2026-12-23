@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yvescomputer/lens/internal/lql"
 )
@@ -46,11 +47,13 @@ type segment struct {
 	rows     int64
 	bytes    int64 // file size
 	raw      int64
+	size     int64 // text of all rows, known once loaded
 	meta     *segMeta
 
 	byPath map[string][]int // columns of a path
 	refs   int              // running reads, guarded by Engine.mu
 	dead   bool             // delete the file when refs reaches 0
+	rest   time.Time        // do not merge before, because it failed
 	slot   int              // Parquet key, -1 when not registered
 }
 

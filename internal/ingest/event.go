@@ -28,14 +28,60 @@ type Failure struct {
 type Result struct {
 	Events   []core.Event
 	Failures []Failure
+	Size     int // bytes of OTLP records with the attributes of their resource
+	nested   int // objects and lists in Events
 }
 
-func (r *Result) add(i int, e core.Event, err error) {
+func (r *Result) add(i int, e core.Event, err error) error {
+	if stored, sent := spread(e.Attrs, 0); err == nil && stored > 8*sent+4<<10 {
+		err = errSpread
+	}
 	if err != nil {
 		r.Failures = append(r.Failures, Failure{i, err.Error()})
-		return
+		return nil
 	}
 	r.Events = append(r.Events, e)
+	if r.nested += nested(e.Attrs); r.nested > MaxNested {
+		return core.Errorf(413, "body_too_large", "The events have more than 2 million objects and lists in them.", "Split the batch.")
+	}
+	return nil
+}
+
+// nested counts objects and lists. Each takes up to 400 bytes of memory for 3 bytes of JSON.
+func nested(v any) int {
+	n := 0
+	switch v := v.(type) {
+	case map[string]any:
+		n++
+		for _, x := range v {
+			n += nested(x)
+		}
+	case []any:
+		n++
+		for _, x := range v {
+			n += nested(x)
+		}
+	}
+	return n
+}
+
+// spread compares the size of attributes as they are stored, where every value has its whole
+// path, with their size as sent. Long outer names could make one event 50 times larger.
+func spread(m map[string]any, prefix int) (stored, sent int) {
+	for k, v := range m {
+		path := min(prefix+len(k)+1, 512) // the engine cuts longer paths
+		sent += len(k)
+		switch v := v.(type) {
+		case map[string]any:
+			a, b := spread(v, path)
+			stored, sent = stored+a, sent+b
+		case string:
+			stored, sent = stored+path+len(v), sent+len(v)
+		default:
+			stored, sent = stored+path+4, sent+4
+		}
+	}
+	return stored, sent
 }
 
 var (
@@ -268,6 +314,7 @@ func cut(s string) string {
 var (
 	errNotObject = errors.New("not a JSON object")
 	errTooBig    = errors.New("the event is larger than 1 MB")
+	errSpread    = errors.New("the event has too many values under long nested names; shorten the outer names or nest less")
 )
 
 func decodeEvent(raw []byte, opt Options) (core.Event, error) {

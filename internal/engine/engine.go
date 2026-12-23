@@ -38,7 +38,7 @@ type Options struct {
 
 	MemoryMB   int           // DuckDB memory for hot events and queries together, default 2048
 	FlushEvery time.Duration // default 60 s
-	FlushBytes int64         // hot bytes per dataset that trigger a flush, default 64 MB
+	FlushBytes int64         // hot bytes per dataset that trigger a flush, default 48 MB
 }
 
 type Engine struct {
@@ -48,6 +48,8 @@ type Engine struct {
 	db     *sql.DB
 	keys   *keyring
 	slots  chan struct{} // running queries
+	shares map[string]*share
+	checks chan struct{} // running checks for live tails
 	hook   func(step string)
 	ready  bool // Open is done
 
@@ -88,16 +90,25 @@ type dataset struct {
 	catalog *stats // all attributes of segments and hot tables
 	schema  *schema
 	tails   []*tail
+	grown   bool // has new segments that may be worth merging
 
 	maintain sync.Mutex // one flush, compaction or drop at a time
 	loadMu   sync.Mutex // guards reading metadata and registering segment keys
 	loaded   bool
 }
 
+// dayPart is what becomes one segment: the events of a day, split when they are too many.
+type dayPart struct {
+	day int64
+	n   int
+}
+
 // gen is one hot table.
 type gen struct {
 	table   string
-	days    map[int64]*stats
+	parts   map[dayPart]*stats
+	starts  []int64 // the last arrival number before each part but the first
+	filled  int64   // bytes in the newest part
 	lastSeq uint64
 	size    int64
 	born    time.Time
@@ -146,7 +157,7 @@ func open(ctx context.Context, opt Options, hook func(string)) (_ *Engine, err e
 		opt.FlushEvery = time.Minute
 	}
 	if opt.FlushBytes <= 0 {
-		opt.FlushBytes = 64 << 20
+		opt.FlushBytes = partText
 	}
 	dir, err := filepath.Abs(opt.Dir)
 	if err != nil {
@@ -155,7 +166,9 @@ func open(ctx context.Context, opt Options, hook func(string)) (_ *Engine, err e
 	e := &Engine{
 		opt: opt, log: opt.Logger, segDir: filepath.Join(dir, "segments"), hook: hook,
 		wal:      &wal{dir: filepath.Join(dir, "wal"), key: opt.WALKey, next: 1},
-		slots:    make(chan struct{}, min(max(opt.Threads/2, 2), 16)),
+		slots:    make(chan struct{}, min(max(opt.Threads/2, 4), 16)),
+		shares:   map[string]*share{},
+		checks:   make(chan struct{}, tailSlots),
 		queue:    make(chan *request, 256),
 		datasets: map[string]*dataset{}, room: make(chan struct{}), kick: make(chan struct{}, 1),
 	}
@@ -193,6 +206,7 @@ func open(ctx context.Context, opt Options, hook func(string)) (_ *Engine, err e
 	e.ready = true
 	e.wg.Go(e.commitLoop)
 	e.wg.Go(e.maintainLoop)
+	e.wg.Go(e.mergeLoop)
 	return e, nil
 }
 
@@ -210,8 +224,9 @@ func (e *Engine) loadRegistry(ctx context.Context) error {
 			return err
 		}
 		known[s.path] = true
-		if _, err := os.Stat(filepath.Join(e.segDir, s.path)); err != nil {
-			e.log.Error("a segment file is missing, its events are lost", "path", s.path, "rows", s.rows, "error", err)
+		if info, err := os.Stat(filepath.Join(e.segDir, s.path)); err != nil || info.Size() != s.bytes {
+			// Queries over a cut off file fail. Leaving it out keeps the other events readable.
+			e.log.Error("a segment file is missing or was cut off, its events are lost", "path", s.path, "rows", s.rows, "error", err)
 			continue
 		}
 		d := e.dataset(org, id)
@@ -305,10 +320,10 @@ func (e *Engine) replay(ctx context.Context) error {
 func (enc *encoder) finish(raw int64) (map[int64]*stats, int64) {
 	var size int64
 	for _, s := range enc.days {
-		size += s.size
+		size += s.Size
 	}
 	for _, s := range enc.days {
-		s.raw = int64(float64(raw) * float64(s.size) / float64(max(size, 1)))
+		s.raw = int64(float64(raw) * float64(s.Size) / float64(max(size, 1)))
 	}
 	return enc.days, size
 }
@@ -326,23 +341,33 @@ func checkRef(ds core.DatasetRef) error {
 	return nil
 }
 
-// Append stores events durably and makes them queryable before it returns.
+// Append stores events durably and makes them queryable before it returns. Large batches are
+// stored in parts, so that none takes much memory: field names repeat in every nested value,
+// which can make events many times larger than their JSON.
 func (e *Engine) Append(ctx context.Context, ds core.DatasetRef, events []core.Event, rawBytes int64) error {
 	if err := checkRef(ds); err != nil {
 		return err
 	}
-	if len(events) == 0 {
-		return nil
+	for all := int64(len(events)); len(events) > 0; {
+		if err := e.waitForRoom(ctx); err != nil {
+			return err
+		}
+		r := &request{ref: ds, done: make(chan error, 1)}
+		enc := newEncoder()
+		for size := int64(0); size < maxCommitBytes && len(r.rows) < len(events); size += r.rows[len(r.rows)-1].size() {
+			r.rows = append(r.rows, enc.event(&events[len(r.rows)]))
+		}
+		events = events[len(r.rows):]
+		r.raw = rawBytes * int64(len(r.rows)) / all
+		r.days, r.size = enc.finish(r.raw)
+		if err := e.submit(ctx, r); err != nil {
+			return err
+		}
 	}
-	if err := e.waitForRoom(ctx); err != nil {
-		return err
-	}
-	r := &request{ref: ds, raw: rawBytes, rows: make([]row, len(events)), done: make(chan error, 1)}
-	enc := newEncoder()
-	for i := range events {
-		r.rows[i] = enc.event(&events[i])
-	}
-	r.days, r.size = enc.finish(rawBytes)
+	return nil
+}
+
+func (e *Engine) submit(ctx context.Context, r *request) error {
 	select {
 	case e.queue <- r:
 	case <-ctx.Done():
@@ -401,7 +426,10 @@ func (e *Engine) wake() {
 	}
 }
 
-const maxCommitBytes = 16 << 20
+const (
+	maxCommitBytes = 16 << 20
+	commitReserve  = 256 << 20 // DuckDB memory on top of MemoryMB that only commits may use
+)
 
 func (e *Engine) commitLoop() {
 	for {
@@ -494,7 +522,7 @@ func (e *Engine) insert(ctx context.Context, batch []*request, seq uint64) error
 		e.mu.Unlock()
 		if g == nil {
 			e.tables++
-			g = &gen{table: "h" + strconv.Itoa(e.tables), days: map[int64]*stats{}, born: time.Now()}
+			g = &gen{table: "h" + strconv.Itoa(e.tables), parts: map[dayPart]*stats{}, born: time.Now()}
 			if err := e.retry(ctx, func() error {
 				_, err := e.ingest.ExecContext(ctx, "CREATE OR REPLACE TABLE "+g.table+hotSchema)
 				return err
@@ -510,11 +538,16 @@ func (e *Engine) insert(ctx context.Context, batch []*request, seq uint64) error
 				t.hold(g)
 			}
 		}
+		if byDataset[d] == nil && g.filled >= partText {
+			g.starts, g.filled = append(g.starts, e.rowSeq), 0
+		}
+		g.filled += r.size
 		for day, s := range r.days {
-			if g.days[day] == nil {
-				g.days[day] = newStats()
+			p := dayPart{day, len(g.starts)}
+			if g.parts[p] == nil {
+				g.parts[p] = newStats()
 			}
-			g.days[day].merge(s)
+			g.parts[p].merge(s)
 			d.learn(s)
 		}
 		g.lastSeq = seq
@@ -553,6 +586,7 @@ func (e *Engine) retry(ctx context.Context, fn func() error) error {
 	wait := 5 * time.Millisecond
 	for start := time.Now(); ; {
 		err := fn()
+		exitIfInvalid(e.log, err)
 		if err == nil || ctx.Err() != nil || !e.ready && time.Since(start) > 5*time.Second {
 			return err
 		}
@@ -570,14 +604,14 @@ func (e *Engine) retry(ctx context.Context, fn func() error) error {
 }
 
 func (e *Engine) appendRows(ctx context.Context, byDataset map[*dataset][]*request, tables map[*dataset]string) (err error) {
-	if _, err := e.ingest.ExecContext(ctx, "BEGIN"); err != nil {
-		return err
-	}
 	defer func() {
-		if err != nil {
+		if err != nil { // also when BEGIN failed, because an earlier ROLLBACK may have run out of memory
 			_, _ = e.ingest.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
 		}
 	}()
+	if _, err := e.ingest.ExecContext(ctx, "BEGIN"); err != nil {
+		return err
+	}
 	text := func(s string) driver.Value {
 		if s == "" {
 			return nil
@@ -609,7 +643,39 @@ func (e *Engine) appendRows(ctx context.Context, byDataset map[*dataset][]*reque
 			return err
 		}
 	}
-	_, err = e.ingest.ExecContext(ctx, "COMMIT")
+	return e.commitRows(ctx)
+}
+
+// commitRows commits with memory that queries cannot have. DuckDB does not survive running
+// out of memory in a commit: it refuses all further work until the process starts again.
+func (e *Engine) commitRows(ctx context.Context) error {
+	limit := int64(e.opt.MemoryMB) << 20
+	if err := e.limitMemory(ctx, limit+commitReserve); err != nil {
+		return err
+	}
+	defer func() { _ = e.limitMemory(context.WithoutCancel(ctx), limit) }() // fails while queries use more, then the next commit does it
+	var used int64
+	if err := e.db.QueryRowContext(ctx, "SELECT CAST(sum(memory_usage_bytes) AS BIGINT) FROM duckdb_memory()").Scan(&used); err != nil {
+		return err
+	}
+	if used > limit+commitReserve/2 {
+		return errors.New("queries use too much memory to commit safely")
+	}
+	_, err := e.ingest.ExecContext(ctx, "COMMIT")
+	return err
+}
+
+// exitIfInvalid ends the process when DuckDB will never work again. Every event is in the log,
+// and the next start reads it.
+func exitIfInvalid(log *slog.Logger, err error) {
+	if err != nil && strings.Contains(err.Error(), "database has been invalidated") {
+		log.Error("DuckDB failed for good, ending the process so that it starts again", "error", err)
+		os.Exit(1)
+	}
+}
+
+func (e *Engine) limitMemory(ctx context.Context, bytes int64) error {
+	_, err := e.db.ExecContext(ctx, fmt.Sprintf("SET GLOBAL memory_limit = '%dB'", bytes))
 	return err
 }
 
@@ -617,6 +683,9 @@ func (e *Engine) appendRows(ctx context.Context, byDataset map[*dataset][]*reque
 func (d *dataset) learn(s *stats) {
 	for p, f := range s.Fields {
 		have := d.catalog.Fields[p]
+		if have == nil && d.catalog.Overflow && len(d.catalog.Fields) >= maxPaths {
+			continue // the catalog has no room for it
+		}
 		if have == nil || have.typeSet()|f.typeSet() != have.typeSet() {
 			d.schema = nil
 			break
@@ -644,7 +713,7 @@ func (d *dataset) relearn() {
 	}
 	for _, g := range []*gen{d.sealed, d.active} {
 		if g != nil {
-			for _, s := range g.days {
+			for _, s := range g.parts {
 				d.catalog.merge(s)
 			}
 		}
@@ -688,6 +757,7 @@ func (e *Engine) load(ctx context.Context, d *dataset) error {
 			if s.meta = metas[s.id]; s.meta == nil {
 				return fmt.Errorf("segment %s has no metadata", s.id)
 			}
+			s.size = s.meta.Stats.Size
 			s.index()
 		}
 	}
@@ -735,7 +805,7 @@ func (e *Engine) Stats(ctx context.Context, ds core.DatasetRef) (core.DatasetSta
 		if g == nil {
 			continue
 		}
-		for _, s := range g.days {
+		for _, s := range g.parts {
 			out.Events += s.rows
 			out.PendingInMemory += s.rows
 			out.RawBytes += s.raw

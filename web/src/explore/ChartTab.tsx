@@ -4,7 +4,7 @@ import { count, plural } from '../lib/format'
 import { useLoad } from '../lib/hooks'
 import { span, toRequest, type Range } from '../lib/time'
 import { isAggregate } from '../lql/edit'
-import { Problem, Select } from '../ui'
+import { Problem, Select, Warnings } from '../ui'
 import { chartQuery, DEFAULT_CHART, MEASURES, readChart, type ChartSpec } from './builder'
 
 interface Props {
@@ -59,6 +59,7 @@ export function ChartTab({ source, q, range, turn, fields, viz, onViz, onQuery, 
       <Problem error={error} />
       {!error && data && (
         <div className={loading ? 'stale' : undefined}>
+          <Warnings of={data.warnings} />
           <ResultView result={data} viz={shown} height={320} onZoom={onZoom} label={measure ? `${measure.label} ${spec!.field} ${spec!.by && `by ${spec!.by}`}` : 'Query result'} />
           <p className="chart-note">
             {plural(data.rows.length, 'row')}{data.truncated ? ', cut at the limit' : ''}. Read {count(data.stats.rows_scanned)} events in {span(data.stats.elapsed_ms)}.

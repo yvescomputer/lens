@@ -7,6 +7,7 @@ import enum
 import fractions
 import json
 import pathlib
+import time
 import types
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -168,3 +169,13 @@ def test_redact_options():
     assert plain({"Mail": "x", "password": "x"}, redact="mail") == {"Mail": "[redacted]", "password": "[redacted]"}
     assert plain({"password": "x"}, redact=True) == {"password": "[redacted]"}
     assert plain({"max_tokens": "12\n"}) == {"max_tokens": "[redacted]"}
+
+
+def test_a_huge_value_is_cut_instead_of_blocking_the_app():
+    started = time.perf_counter()
+    out = plain({"list": [0.5] * 1_000_000, "after": 1})
+    assert time.perf_counter() - started < 0.2
+    assert 49_000 < len(out["list"]) <= 50_000 and out["list"][-1] == "[too big]"
+    assert plain({"rows": [{"id": 1}] * 60_000})["rows"][-1] == "[too big]"
+    assert plain({"map": {str(n): n for n in range(60_000)}})["map"].popitem()[1] == "[too big]"
+    assert plain({"list": [0.5] * 40_000, "text": "x" * 100, "ok": 1})["ok"] == 1

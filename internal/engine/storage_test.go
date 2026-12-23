@@ -94,7 +94,7 @@ func TestLockdown(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "x")
 	for _, stmt := range []string{
 		"SELECT * FROM read_text('/etc/hostname')", "COPY (SELECT 1) TO " + quote(outside), "SELECT * FROM read_csv(" + quote(e.segDir+"/../meta.db") + ")",
-		"ATTACH " + quote(outside), "INSTALL httpfs", "LOAD httpfs", "SET memory_limit = '64GB'", "SET enable_external_access = true", "SET lock_configuration = false",
+		"ATTACH " + quote(outside), "INSTALL httpfs", "LOAD httpfs", "SET threads = 64", "SET enable_external_access = true", "SET lock_configuration = false",
 		"SET temp_directory = '/tmp'", "RESET allowed_directories",
 	} {
 		if _, err := e.db.ExecContext(context.Background(), stmt); err == nil {
@@ -336,7 +336,7 @@ func TestCompactionKeepsEverything(t *testing.T) {
 func TestPickCompaction(t *testing.T) {
 	mk := func(day int64, raws ...int64) (out []*segment) {
 		for _, r := range raws {
-			out = append(out, &segment{day: day, raw: r})
+			out = append(out, &segment{day: day, size: r})
 		}
 		return out
 	}
@@ -349,7 +349,8 @@ func TestPickCompaction(t *testing.T) {
 		{"few today", mk(5, 1, 1, 1), 0},
 		{"enough today", mk(5, 1, 1, 1, 1, 1, 1), 6},
 		{"a large one is not rewritten for tiny ones", mk(5, 1, 1, 1, 1, 1, 1, 50*mb), 6},
-		{"yesterday", mk(4, 1, 50*mb), 2},
+		{"yesterday", mk(4, 10*mb, 50*mb), 2},
+		{"late events do not rewrite yesterday", mk(4, 1, 1, 50*mb), 2},
 		{"a single one", mk(4, 50*mb), 0},
 		{"full ones stay", mk(4, 300*mb, 300*mb), 0},
 		{"at most the maximum", mk(4, 200*mb, 200*mb, 200*mb), 2},
@@ -358,6 +359,27 @@ func TestPickCompaction(t *testing.T) {
 		if got := len(pickCompaction(c.segs, 5, 512*mb)); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
+	}
+}
+
+// Late events come in small flushes for days that were merged long ago.
+func TestLateEventsAreCheap(t *testing.T) {
+	const day, flushes, size = 40 << 20, 500, 2 << 10
+	segs := []*segment{{day: 4, size: day}}
+	var written int64
+	for range flushes {
+		segs = append(segs, &segment{day: 4, size: size})
+		for run := pickCompaction(segs, 5, maxSegmentText); run != nil; run = pickCompaction(segs, 5, maxSegmentText) {
+			merged := &segment{day: 4}
+			for _, s := range run {
+				merged.size += s.size
+			}
+			written += merged.size
+			segs = append(without(segs, run), merged)
+		}
+	}
+	if written > 5*day || len(segs) > 10 {
+		t.Errorf("%d MB written again for %d KB of late events, %d segments", written>>20, flushes*size>>10, len(segs))
 	}
 }
 

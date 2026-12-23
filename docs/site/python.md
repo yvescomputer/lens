@@ -52,7 +52,7 @@ def order(order_id: int):
     return {"id": order_id}
 ```
 
-Each request becomes one event with `method`, `path`, `route`, `http_status` and `duration_ms`. Everything logged while it runs has the same `trace_id` and `request_id`. An incoming `traceparent` or `X-Trace-Id` header is continued, and the response has `X-Trace-Id`. Send `lens_logs.traceparent()` as the `traceparent` header to the services you call. Query strings are left out, because they often hold secrets.
+Each request becomes one event with `method`, `path`, `route`, `http_status` and `duration_ms`. Everything logged while it runs has the same `trace_id` and `request_id`. An incoming `traceparent` header is continued, and so is `X-Trace-Id` when it is 32 lowercase hex digits. Other values are replaced. The response has `X-Trace-Id`. Send `lens_logs.traceparent()` as the `traceparent` header to the services you call. Query strings are left out, because they often hold secrets.
 
 Start uvicorn with `--no-access-log`, or each request is logged twice.
 

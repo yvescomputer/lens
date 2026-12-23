@@ -206,6 +206,9 @@ func TestMailPreview(t *testing.T) {
 			Code: "482913", Button: "Confirm address", URL: testOrigin + "/verify?code=482913&email=ada%40example.com", Footer: "If you did not sign up, ignore this mail and do not share the code. No account is created without it."},
 		"alert.html": {Subject: "New sign-in to Lens", Heading: "New sign-in to your account", Body: []string{"Someone signed in to your Lens account from a device we have not seen before.",
 			"Time: 1 March 2027, 12:00 UTC", "App: Browser, Firefox on Linux", "IP address: 203.0.113.7"}, Button: "Review sessions", URL: testOrigin + "/app/settings/security"},
+		// A long word must break, or the whole mail is wider than a phone.
+		"long.html": {Subject: "Firing: Checkout", Heading: "Checkout is firing", Body: []string{`Query: where path == "/v1/organizations/checkout/payment_intents/confirm?idempotency_key=1"`},
+			Button: "Open the monitor", URL: testOrigin + "/app/monitors/mon_1"},
 	} {
 		_, html, err := e.s.render(m)
 		if err != nil {

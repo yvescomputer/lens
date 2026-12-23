@@ -75,11 +75,12 @@ class RailsTest < LensTest
     showing = events.find { |e| e["message"] == "showing" }
     assert_equal({ "password" => "[redacted]", "q" => "1", "controller" => "pages", "action" => "show" }, showing["params"])
     assert_equal ["1970-01-01T00:00:00.000000Z", ["r1"], "shop"], showing.values_at("at", "tags", "service")
-    requests = events.select { |e| e["http"] }.to_h { |e| [e["message"], e] }
-    assert_equal ["GET /show 200", "GET /broken 500", "GET /missing 404"], requests.keys
-    assert_equal requests["GET /show 200"]["trace_id"], showing["trace_id"]
-    assert_equal %w[error boom], [requests["GET /broken 500"]["level"], requests["GET /broken 500"].dig("error", "message")]
-    refute requests["GET /missing 404"].key?("error")
+    show, broken, missing = events.select { |e| e["kind"] == "span" }
+    assert_equal ["GET /show", "/show", "/show", 200, "r1"], show.values_at("name", "path", "route", "http_status", "request_id")
+    assert_equal show["trace_id"], showing["trace_id"]
+    assert_equal ["error", "boom", 500], [broken["level"], broken.dig("error", "message"), broken["http_status"]]
+    assert_equal ["GET /missing", 404, "ok"], missing.values_at("name", "http_status", "status")
+    refute missing.key?("error")
     assert(events.any? { |e| e["message"] == "both" })
     refute(events.any? { |e| e["message"] == "silent" })
     refute_includes JSON.generate(events), "hunter2"

@@ -10,6 +10,16 @@ Lens is an open source log platform. Send JSON from any language, search it with
 - **Agents**: an MCP server and a CLI with short answers, errors that say how to fix the call, and log text marked as untrusted.
 - **Privacy**: a separate encryption key per organisation, post-quantum key exchange and key wrapping. [What that does and does not mean](docs/site/security.md).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/explore-dark.webp">
+  <img src="docs/images/explore-light.webp" alt="Explore: errors and warnings of the last three hours jump at 12:48. One failed payment is open, and its trace shows the call through three services." width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.webp">
+  <img src="docs/images/dashboard-light.webp" alt="A dashboard with events by level, the number of errors, the 95th percentile of duration by service and the slowest routes." width="100%">
+</picture>
+
 ## Quickstart
 
 Create an account and a token at [lens.yves.computer](https://lens.yves.computer), or [run your own server](docs/site/self-hosting.md).
@@ -54,7 +64,7 @@ They [behave the same](docs/site/sdks.md): batch, retry, redact secrets, never t
 4. A query in LQL is parsed, checked and compiled to DuckDB SQL with bound parameters, and can read one dataset only.
 5. Accounts, monitors and dashboards live in SQLite. The root key lives in a file outside the data directory.
 
-More: [architecture](docs/ARCHITECTURE.md).
+More: [architecture](docs/ARCHITECTURE.md) and [benchmarks](docs/BENCHMARKS.md).
 
 ## Compared with Axiom
 

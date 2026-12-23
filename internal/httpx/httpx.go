@@ -2,6 +2,7 @@
 package httpx
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,17 +13,35 @@ import (
 )
 
 func JSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	b, err := Encode(v)
+	if err != nil {
+		slog.Error("could not encode an answer", "error", err)
+		status, b = 500, []byte(`{"error":{"code":"internal","message":"Something broke on our side."}}`+"\n")
+	}
+	Send(w, status, "application/json; charset=utf-8", b)
+}
+
+// Encode keeps <, > and &. An answer is never HTML, and escaping can make it six times as large.
+func Encode(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	err := e.Encode(v)
+	return b.Bytes(), err
+}
+
+func Send(w http.ResponseWriter, status int, contentType string, body []byte) {
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(body)
 }
 
 // Fail writes {"error":{code,message,hint}}. Unknown errors are logged and hidden.
 func Fail(w http.ResponseWriter, r *http.Request, err error) {
 	var e *core.Error
 	if !errors.As(err, &e) {
-		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		slog.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "error", err)
 		e = core.Errorf(500, "internal", "Something broke on our side.", "Retry in a few seconds. If it keeps failing, report the time of the request.")
 	}
 	if e.Status == http.StatusUnauthorized {

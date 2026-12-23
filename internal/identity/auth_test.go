@@ -156,7 +156,9 @@ func TestSignupOfExistingAccount(t *testing.T) {
 	if m := e.mail("ada@example.com", "already have"); m.Code != "" {
 		t.Error("an existing owner got a code")
 	}
-	c.do("POST", "/v1/auth/login", obj{"email": "ada@example.com", "password": password2}).fails(401, "invalid_credentials")
+	// The same answer as for a new address, but no way in.
+	c.do("POST", "/v1/auth/login", obj{"email": "ada@example.com", "password": password2}).fails(403, "email_unverified")
+	c.do("POST", "/v1/auth/login", obj{"email": "ada@example.com", "password": password}).is(200)
 }
 
 func TestVerifyCodeLimits(t *testing.T) {

@@ -59,7 +59,7 @@ function Tools({ state }: { state: ExploreState }) {
         <SavedList />
       </Popover>
       <Popover button="Share" buttonClass="btn small quiet" align="right">
-        <MenuItem onPick={() => copy(location.href, 'Link copied')} hint="same view">Copy link</MenuItem>
+        <MenuItem onPick={() => copy(`${location.origin}/app/explore${write(state) || '?'}&org=${org.id}`, 'Link copied')} hint="same view">Copy link</MenuItem>
         <MenuItem onPick={() => copy(q)}>Copy query</MenuItem>
         {manages && (
           <>

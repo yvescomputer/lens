@@ -193,3 +193,16 @@ def test_structlog_on_top_of_logging(server, log, logger):
     [event] = server.events
     assert (event["message"], event["n"], event["logger"]) == ("hello", 1, "app.db")
     assert not any(k.startswith("_") for k in event if k not in ("_id", "_time"))
+
+
+def test_configure_leaves_a_silenced_server_logger_silent(server):
+    access = logging.getLogger("uvicorn.access")  # what uvicorn --no-access-log does
+    access.handlers, access.propagate = [], False
+    try:
+        log = lens_logs.configure(token="t", url=server.url, console=None)
+        access.info("GET /?token=x")
+        log.info("direct")
+        log.flush()
+        assert [e["message"] for e in server.events] == ["direct"]
+    finally:
+        access.propagate = True

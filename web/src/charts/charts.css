@@ -238,3 +238,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* What the server noticed about the query stands apart from the drawing. */
+:is(.chart-pane, .panel-body, .preview-box) .notice {
+  margin-bottom: 12px;
+}

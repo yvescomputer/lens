@@ -5,7 +5,13 @@ Ruby code expects one, and it takes fields too. Standard library only, Ruby 3.2 
 
 ## Start
 
-    gem install lens-logs        # or: bundle add lens-logs
+The gem is not on RubyGems yet. In your `Gemfile`:
+
+```ruby
+gem "lens-logs", git: "https://github.com/yvescomputer/lens", glob: "sdks/ruby/*.gemspec"
+```
+
+    bundle install
     export LENS_TOKEN=lens_...   # an API token with the ingest scope
 
 ```ruby
@@ -42,8 +48,8 @@ Fields of the call win over `with`, which wins over the context, which wins over
 use LensLogs::Middleware, log
 ```
 
-This logs one event per request with method, path, status and duration. Events logged during the request get its `trace_id` and
-`span_id`. An incoming `traceparent` header is continued; send `LensLogs.traceparent` in that header to the services you call.
+This logs one event of kind `span` per request with `method`, `path`, `http_status` and `duration_ms`, in Rails and Sinatra also
+`route`. Events logged during the request get its `request_id`, `trace_id` and `span_id`. An incoming `traceparent` header is continued; send `LensLogs.traceparent` in that header to the services you call.
 Query strings are not logged, because they often hold secrets. The time to stream a body is not part of the duration.
 
 ## Rails

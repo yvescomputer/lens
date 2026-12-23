@@ -193,13 +193,43 @@ func (a *API) Usage(ctx context.Context, p *core.Principal) (*Usage, error) {
 	return u, nil
 }
 
+func (a *API) diskFull() error {
+	if a.cfg.MaxDiskBytes > 0 && a.engine.DiskBytes() >= a.cfg.MaxDiskBytes {
+		return core.Errorf(507, "disk_full", "This server has reached its storage limit and takes no new events.", "The operator can raise LENS_MAX_DISK_GB, shorten retention or delete datasets.")
+	}
+	return nil
+}
+
+func (a *API) quotaExceeded(limit int64) error {
+	now := a.now().UTC()
+	next := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	return core.Errorf(403, "quota_exceeded", fmt.Sprintf("This organisation has used its %.3g GB of ingest for this month.", float64(limit)/1e9),
+		"Do not retry. Ingest opens again on "+next.Format(time.DateOnly)+". Raising log levels or sampling lowers the volume.")
+}
+
+// mayIngest refuses callers whose events could not be stored whatever they send.
+func (a *API) mayIngest(ctx context.Context, orgID string) error {
+	if err := a.diskFull(); err != nil {
+		return err
+	}
+	limits, err := a.limits(ctx, orgID)
+	if err != nil || limits.IngestBytesMonth == nil {
+		return err
+	}
+	used, _, err := a.usage.get(ctx, orgID)
+	if err == nil && used >= *limits.IngestBytesMonth {
+		return a.quotaExceeded(*limits.IngestBytesMonth)
+	}
+	return err
+}
+
 // Append stores parsed events after checking disk space and quota.
 func (a *API) Append(ctx context.Context, ds core.DatasetRef, events []core.Event, raw int64) error {
 	if len(events) == 0 {
 		return nil
 	}
-	if a.cfg.MaxDiskBytes > 0 && a.engine.DiskBytes() >= a.cfg.MaxDiskBytes {
-		return core.Errorf(507, "disk_full", "This server has reached its storage limit and takes no new events.", "The operator can raise LENS_MAX_DISK_GB, shorten retention or delete datasets.")
+	if err := a.diskFull(); err != nil {
+		return err
 	}
 	limits, err := a.limits(ctx, ds.OrgID)
 	if err != nil {
@@ -211,10 +241,7 @@ func (a *API) Append(ctx context.Context, ds core.DatasetRef, events []core.Even
 		return err
 	}
 	if undo == nil {
-		now := a.now().UTC()
-		next := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-		return core.Errorf(403, "quota_exceeded", fmt.Sprintf("This organisation has used its %.3g GB of ingest for this month.", float64(*limits.IngestBytesMonth)/(1<<30)),
-			"Do not retry. Ingest opens again on "+next.Format(time.DateOnly)+". Raising log levels or sampling lowers the volume.")
+		return a.quotaExceeded(*limits.IngestBytesMonth)
 	}
 	if err := a.engine.Append(ctx, ds, events, raw); err != nil {
 		undo()

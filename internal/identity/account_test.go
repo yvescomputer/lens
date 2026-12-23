@@ -235,8 +235,16 @@ func TestDeleteAccount(t *testing.T) {
 	if _, err := e.s.cfg.Keys.DataKey(t.Context(), adaOrg); !errors.Is(err, keys.ErrDestroyed) {
 		t.Fatalf("key still there: %v", err)
 	}
-	if e.count(`SELECT count(*) FROM org_deletions`) != 0 {
-		t.Error("the deletion is still queued")
+	// A request that was running during the deletion may have written since, so there is a second pass.
+	erased = nil
+	for range 2 {
+		e.pass(eraseAgain)
+		if err := e.s.cleanup(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(erased) != 1 || e.count(`SELECT count(*) FROM org_deletions`) != 0 {
+		t.Errorf("erased %v again, and the deletion must not stay queued", erased)
 	}
 	orgs := bob.do("GET", "/v1/me", nil).is(200).json()["orgs"].([]any)
 	if len(orgs) != 1 || orgs[0].(obj)["id"] != bobOrg {

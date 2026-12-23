@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -58,31 +59,49 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// Middleware logs one event per request, and adds trace_id and span_id to every event logged
-// with the request's context. It continues the trace of an incoming traceparent header or starts one.
+var requestID = regexp.MustCompile(`^[\w:.-]{1,128}$`)
+
+// Middleware logs one event of kind "span" per request, and adds request_id, trace_id and span_id to every
+// event logged with the request's context. It continues the trace of an incoming traceparent header or starts one.
 // Query strings are not logged, because they often hold secrets.
 func (l *Logger) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		method, path := r.Method, r.URL.Path // read now, handlers may change them
 		parent, ok := ParseTraceparent(r.Header.Get("traceparent"))
 		trace := TraceContext{TraceID: parent.TraceID, SpanID: randomHex(8), Sampled: parent.Sampled}
 		if !ok {
 			trace.TraceID, trace.Sampled = randomHex(16), true
 		}
+		id := r.Header.Get("X-Request-Id")
+		if !requestID.MatchString(id) {
+			id = trace.SpanID
+		}
 		ctx := context.WithValue(r.Context(), traceKey{}, trace)
-		ctx = ContextWith(ctx, Fields{"trace_id": trace.TraceID, "span_id": trace.SpanID})
+		ctx = ContextWith(ctx, Fields{"request_id": id, "trace_id": trace.TraceID, "span_id": trace.SpanID})
+		r = r.WithContext(ctx)
 		rec := &recorder{ResponseWriter: w}
 
-		done := func(level string, extra Fields) {
+		done := func(extra Fields) {
+			level, status := "info", "ok"
+			if rec.status >= 500 || extra != nil {
+				level, status = "error", "error"
+			}
 			fields := Fields{
-				"http":        Fields{"method": r.Method, "path": r.URL.Path, "status": rec.status, "bytes": rec.bytes},
+				"kind": "span", "method": method, "path": path, "http_status": rec.status, "bytes": rec.bytes, "status": status,
 				"duration_ms": float64(time.Since(start).Microseconds()) / 1000,
 			}
+			name := method + " " + path
+			// http.ServeMux leaves "[METHOD ][HOST]/[PATH]" here.
+			if i := strings.Index(r.Pattern, "/"); i >= 0 {
+				fields["route"] = r.Pattern[i:]
+				name = method + " " + r.Pattern[i:]
+			}
+			fields["name"] = name
 			if ok {
 				fields["parent_span_id"] = parent.SpanID
 			}
-			message := fmt.Sprintf("%s %s %d", r.Method, r.URL.Path, rec.status)
-			l.log(ctx, time.Now(), level, message, []Fields{fields, extra})
+			l.log(ctx, start, level, name, []Fields{fields, extra})
 		}
 		defer func() {
 			if p := recover(); p != nil {
@@ -90,20 +109,16 @@ func (l *Logger) Middleware(next http.Handler) http.Handler {
 					if rec.status == 0 {
 						rec.status = 500
 					}
-					done("error", Fields{"error": Fields{"type": "panic", "message": fmt.Sprint(p), "stack": string(debug.Stack())}})
+					done(Fields{"error": Fields{"type": "panic", "message": fmt.Sprint(p), "stack": string(debug.Stack())}})
 				}
 				panic(p)
 			}
 			if rec.status == 0 {
 				rec.status = 200
 			}
-			level := "info"
-			if rec.status >= 500 {
-				level = "error"
-			}
-			done(level, nil)
+			done(nil)
 		}()
-		next.ServeHTTP(rec, r.WithContext(ctx))
+		next.ServeHTTP(rec, r)
 	})
 }
 

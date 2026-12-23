@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yvescomputer/lens/internal/store"
 )
@@ -268,5 +269,64 @@ func TestRotateIsAtomic(t *testing.T) {
 	}
 	if !bytes.Equal(dataKey(t, ring(t, oldP, db), "org_a"), a) {
 		t.Fatal("a failed rotation changed the database")
+	}
+}
+
+// While someone reads the database, the old key cannot leave SQLite's log. That must be reported,
+// so that it is tried again, and must not hold up the other orgs.
+func TestErasedKeyLeavesTheLog(t *testing.T) {
+	path, p, ctx := filepath.Join(t.TempDir(), "meta.db"), rootFile(t), context.Background()
+	open := func() *store.DB {
+		db, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		return db
+	}
+	db := open()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`PRAGMA busy_timeout=1500`); err != nil {
+		t.Fatal(err)
+	}
+	r := ring(t, p, db)
+	dataKey(t, r, "org_a")
+	dataKey(t, r, "org_b")
+	var wrapped []byte
+	if err := db.QueryRow(`SELECT wrapped FROM keys_wrapped WHERE id='org:org_a'`).Scan(&wrapped); err != nil {
+		t.Fatal(err)
+	}
+	onDisk := func() bool {
+		a, _ := os.ReadFile(path)
+		b, _ := os.ReadFile(path + "-wal")
+		return bytes.Contains(a, wrapped) || bytes.Contains(b, wrapped)
+	}
+	reader, err := open().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if _, err := reader.ExecContext(ctx, `BEGIN DEFERRED`); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.QueryRowContext(ctx, `SELECT count(*) FROM keys_wrapped`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.Destroy(ctx, "org_a") }()
+	time.Sleep(300 * time.Millisecond)
+	start := time.Now()
+	dataKey(t, r, "org_b")
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("another org waited %v for its key", d)
+	}
+	if err := <-done; err == nil && onDisk() {
+		t.Error("Destroy succeeded, but the key is still on disk")
+	}
+	if _, err := reader.ExecContext(ctx, `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Destroy(ctx, "org_a"); err != nil || onDisk() {
+		t.Errorf("after the reader is gone: %v, on disk %v", err, onDisk())
 	}
 }

@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
+import { createLens } from '@yvescomputer/lens'
 import { convexLens } from '@yvescomputer/lens/convex'
 
-const original = { setTimeout: globalThis.setTimeout, log: console.log, info: console.info }
+const original = { setTimeout: globalThis.setTimeout }
 let sent
 let answers
 const fetch = async (url, init) => {
@@ -45,6 +46,14 @@ test('a failed delivery is retried even without timers', async () => {
   assert.equal(new Set(sent.map((e) => e._id)).size, 2)
 })
 
+test('an action does not wait long for a server that never answers', async () => {
+  globalThis.setTimeout = original.setTimeout
+  const hang = (_url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+  const start = performance.now()
+  assert.equal(await setup({ fetch: hang, closeTimeoutMs: 100 }).action('a', async (ctx) => (ctx.log.info('x'), 1))({}, {}), 1)
+  assert.ok(performance.now() - start < 1000)
+})
+
 test('a mutation hands its events to the ship action', async () => {
   const lens = setup({ ship: () => 'internal.lens.ship' })
   const jobs = []
@@ -62,12 +71,14 @@ test('a mutation hands its events to the ship action', async () => {
 
 test('a mutation that throws prints instead, because scheduling is rolled back', async () => {
   const printed = []
-  console.log = (line) => printed.push(line)
+  const native = globalThis[Symbol.for('@yvescomputer/lens/1')].console
+  const { log } = native
+  native.log = (line) => printed.push(line)
   const jobs = []
   const run = setup({ ship: () => 'x' }).mutation('m', async () => {
     throw new Error('conflict')
   })
-  await assert.rejects(run({ scheduler: { runAfter: async (...j) => jobs.push(j) } }, {}), /conflict/).finally(() => (console.log = original.log))
+  await assert.rejects(run({ scheduler: { runAfter: async (...j) => jobs.push(j) } }, {}), /conflict/).finally(() => (native.log = log))
   assert.equal(jobs.length, 0)
   assert.equal(JSON.parse(printed[0]).error.message, 'conflict')
 })
@@ -85,4 +96,39 @@ test('a query only prints', async () => {
   assert.equal(result, 1)
   assert.deepEqual([lines.length, lines[0].message, lines[0].function], [1, 'read', 'q'])
   assert.equal(sent.length, 0)
+})
+
+test('a mutation that logs nothing schedules nothing', async () => {
+  const jobs = []
+  const ctx = { scheduler: { runAfter: async (...job) => jobs.push(job) } }
+  assert.equal(await setup({ ship: () => 'x' }).mutation('m', async () => 7)(ctx, {}), 7)
+  assert.equal(jobs.length, 0)
+})
+
+test('a plain logger never touches a timer in a query or mutation, and prints instead', async () => {
+  let timers = 0
+  const fetch = globalThis.fetch
+  globalThis.Convex = { asyncSyscall() {} }
+  const version = Object.getOwnPropertyDescriptor(process, 'versions')
+  Object.defineProperty(process, 'versions', { value: {}, configurable: true })
+  // Convex ends the function here, whether or not somebody catches this.
+  globalThis.setTimeout = () => {
+    timers++
+    throw new Error('fatal')
+  }
+  globalThis.fetch = async () => {
+    throw new TypeError("Can't use fetch() in queries and mutations. Please consider using an action.")
+  }
+  try {
+    const log = createLens({ url: 'https://example.com', token: 't', console: false })
+    log.info('one')
+    await log.flush(100)
+    log.info('two')
+    await log.close()
+  } finally {
+    delete globalThis.Convex
+    Object.defineProperty(process, 'versions', version)
+    globalThis.fetch = fetch
+  }
+  assert.equal(timers, 0)
 })

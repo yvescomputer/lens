@@ -35,7 +35,7 @@ export class Encoder {
     const out: Fields = {}
     this.left = MAX_WORK
     try {
-      const map = source instanceof Map ? Object.fromEntries(source) : (source as Fields)
+      const map = source instanceof Map ? this.record(source) : (source as Fields)
       this.entries(map, out, 2, [source], true)
     } catch {
       // A hostile Proxy can throw on key listing. The event still goes out.
@@ -75,6 +75,17 @@ export class Encoder {
       if (value === undefined) continue
       out[top && RESERVED.has(key) ? `field_${key}` : key] = this.field(key, value, depth, open)
     }
+  }
+
+  /** No more entries than the event may still have, plus the one that is then marked. */
+  private record(entries: Iterable<[string, unknown]>): Fields {
+    const out: Fields = {}
+    let room = this.left + 1
+    for (const [key, value] of entries) {
+      if (room-- <= 0) break
+      out[key] = value
+    }
+    return out
   }
 
   private field(key: string, value: unknown, depth: number, open: unknown[]): unknown {
@@ -137,7 +148,7 @@ export class Encoder {
       if (value instanceof Set) return this.list(value, depth + 1, open)
       let source = value as Fields
       if (value instanceof Map || (typeof Headers === 'function' && value instanceof Headers)) {
-        source = Object.fromEntries(value as Iterable<[string, unknown]>)
+        source = this.record(value as Iterable<[string, unknown]>)
       } else if (typeof source.toJSON === 'function') {
         const json: unknown = source.toJSON()
         if (typeof json !== 'object' || json === null) return this.value(json, depth, open)
@@ -204,6 +215,7 @@ const DIGITS = '0123456789abcdefghjkmnpqrstvwxyz'
 
 /** 26 characters: 48 bits of time, then 80 random bits. Sorts by time. */
 export function newId(ms: number): string {
+  ms = Math.floor(ms)
   let out = ''
   for (let i = 0; i < 10; i++) {
     out = DIGITS[ms % 32] + out

@@ -188,15 +188,17 @@ test('other argument orders keep everything', async () => {
 test('a huge object graph is cut instead of blocking the app', async () => {
   let graph = { leaf: 1 }
   for (let i = 0; i < 9; i++) graph = Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`k${k}`, graph]))
-  const [event, after] = await collect((log) => {
+  const [event, after, { map }] = await collect((log) => {
     const start = performance.now()
     log.info('graph', { graph })
     assert.ok(performance.now() - start < 1000)
     log.info('after', { list: Array(200_000).fill(1) })
+    log.info('map', { map: new Map(Array.from({ length: 200_000 }, (_, i) => [`k${i}`, i])) })
   })
   assert.equal(event.message, 'graph')
   assert.equal(after.list.length, 50_000)
   assert.equal(after.list.at(-1), '[too big]')
+  assert.deepEqual([Object.keys(map).length, map.k49999], [50_000, '[too big]'])
 })
 
 test('close says how many events it had to leave', async () => {
@@ -265,4 +267,34 @@ test('events logged while a request runs are not lost or doubled', async () => {
   await log.close()
   await server.stop()
   assert.deepEqual(server.delivered().map((e) => e.i), Array.from({ length: 400 }, (_, i) => i))
+})
+
+test('a refusal is explained in the words of the server', async () => {
+  const quota = JSON.stringify({ error: { code: 'quota_exceeded', message: 'The quota is used up.', hint: 'Wait until January.' } })
+  const server = await fakeServer([{ status: 403, body: quota }, { status: 401, body: 'nope' }])
+  const warnings = watchWarnings()
+  for (let i = 0; i < 2; i++) {
+    const log = createLens({ url: server.url, token: 'lens_test' })
+    log.info('x')
+    await log.close()
+  }
+  warnings.stop()
+  await server.stop()
+  assert.match(warnings.lines[0], /status 403\. The quota is used up\. Wait until January\. They were dropped/)
+  assert.match(warnings.lines[1], /status 401\. The token is not valid for this dataset/)
+})
+
+test('huge events cannot fill the memory while the server is away', async () => {
+  const server = await fakeServer([{ hang: true }])
+  const log = createLens({ url: server.url, token: 'lens_test', closeTimeoutMs: 1 })
+  const warnings = watchWarnings()
+  try {
+    const parts = Array(15).fill('x'.repeat(60_000))
+    for (let i = 0; i < 200; i++) log.info('huge', { parts })
+    assert.ok(log.client().unsent <= 72, `${log.client().unsent} events of 0.9 MB are waiting`)
+    await log.close()
+  } finally {
+    warnings.stop()
+    await server.stop()
+  }
 })

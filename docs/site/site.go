@@ -5,6 +5,7 @@ package site
 import (
 	"embed"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,8 +33,12 @@ func Localize(text, origin string) string {
 	if origin == "" || origin == PublicOrigin {
 		return text
 	}
+	// The SDKs and the CLI go to PublicOrigin unless told otherwise, and would send the token there.
+	text = setsToken.ReplaceAllString(text, "$0\n${1}LENS_URL="+strings.ReplaceAll(origin, "$", "$$"))
 	return strings.ReplaceAll(text, PublicOrigin, origin)
 }
+
+var setsToken = regexp.MustCompile(`(?m)^(export )?LENS_TOKEN=lens_\.\.\.$`)
 
 // Markdown is the page as served at /docs/<slug>.md.
 func (p Page) Markdown(origin string) string {

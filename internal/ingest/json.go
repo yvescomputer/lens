@@ -21,8 +21,7 @@ func JSON(body []byte, opt Options) (Result, error) {
 	case json.Valid(body):
 		var res Result
 		e, err := decodeEvent(body, opt)
-		res.add(0, e, err)
-		return res, nil
+		return res, res.add(0, e, err)
 	}
 	return lines(body, opt)
 }
@@ -42,7 +41,9 @@ func array(body []byte, opt Options) (Result, error) {
 			return res, invalid(err)
 		}
 		e, err := decodeEvent(raw, opt)
-		res.add(i, e, err)
+		if err := res.add(i, e, err); err != nil {
+			return Result{}, err
+		}
 	}
 	if _, err := d.Token(); err != nil {
 		return res, invalid(err)
@@ -66,7 +67,9 @@ func lines(body []byte, opt Options) (Result, error) {
 		}
 		parsed = parsed || json.Valid(line)
 		e, err := decodeEvent(line, opt)
-		res.add(i, e, err)
+		if err := res.add(i, e, err); err != nil {
+			return Result{}, err
+		}
 		i++
 	}
 	if !parsed {

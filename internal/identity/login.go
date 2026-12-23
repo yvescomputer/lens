@@ -78,8 +78,6 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
 	hash := "" // costs the same as a real one
 	if u != nil {
 		hash = u.passwordHash
-	} else if len(pending) > 0 {
-		hash = pending[0]
 	}
 	ok, outdated, err := s.passwords.verify(ctx, hash, in.Password)
 	if err != nil {
@@ -93,12 +91,20 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
 				return nil
 			})
 		}
+		// Sign-ups for a taken address are stored too, so this answer, its duration and the
+		// throttle are the same with and without an account.
+		if len(pending) > 0 {
+			match, _, err := s.passwords.verify(ctx, pending[0], in.Password)
+			if err != nil {
+				return err
+			}
+			if match {
+				return core.Errorf(403, "email_unverified", "Your email address is not confirmed yet.", "Enter the code from the mail, or request a new one.")
+			}
+		}
 		return wrong
 	}
 	undo()
-	if u == nil {
-		return core.Errorf(403, "email_unverified", "Your email address is not confirmed yet.", "Enter the code from the mail, or request a new one.")
-	}
 	if outdated {
 		if fresh, err := s.passwords.hash(ctx, in.Password); err == nil {
 			ok, err := changed(ctx, s.db, `UPDATE users SET password_hash=? WHERE id=? AND password_hash=?`, fresh, u.id, u.passwordHash)
@@ -114,9 +120,14 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) error {
 		return s.signIn(w, r, u, client, "password")
 	}
 	challenge := newSecret(prefixChallenge)
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO login_challenges(hash, user_id, client, expires_at) VALUES(?,?,?,?)`,
-		hashSecret(challenge), u.id, client, s.nowMS()+challengeLifetime.Milliseconds()); err != nil {
+	// As in newSession: a reset may have happened since the password was checked.
+	fresh, err := changed(ctx, s.db, `INSERT INTO login_challenges(hash, user_id, client, expires_at) SELECT ?,id,?,? FROM users WHERE id=? AND password_hash=?`,
+		hashSecret(challenge), client, s.nowMS()+challengeLifetime.Milliseconds(), u.id, u.passwordHash)
+	if err != nil {
 		return err
+	}
+	if !fresh {
+		return errUnauthorized("Your password just changed.")
 	}
 	httpx.JSON(w, 200, map[string]any{"status": "2fa_required", "challenge": challenge})
 	return nil

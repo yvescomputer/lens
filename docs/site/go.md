@@ -48,7 +48,7 @@ Groups become nested objects. Levels below debug become `trace`, levels from err
 http.ListenAndServe("127.0.0.1:8080", log.Middleware(mux))
 ```
 
-This logs one event per request with method, path, status, size and duration, and adds `trace_id` and `span_id` to everything logged with the request's context. An incoming `traceparent` header is continued. Send `lens.Traceparent(ctx)` in that header to the services you call. Query strings are left out, because they often hold secrets.
+This logs one event of kind `span` per request with `method`, `path`, `route`, `http_status`, `bytes` and `duration_ms`, and adds `request_id`, `trace_id` and `span_id` to everything logged with the request's context. An incoming `traceparent` header is continued. Send `lens.Traceparent(ctx)` in that header to the services you call. Query strings are left out, because they often hold secrets.
 
 ## Bound fields
 
