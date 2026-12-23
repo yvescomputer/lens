@@ -22,7 +22,7 @@ Lens is an open source log platform. Send JSON from any language, search it with
 
 ## Quickstart
 
-Create an account and a token at [lens.yves.computer](https://lens.yves.computer), or [run your own server](docs/site/self-hosting.md).
+[Run your own server](docs/site/self-hosting.md) and create an account and a token there. The hosted server at [lens.yves.computer](https://lens.yves.computer) is invite only for now. The commands below use its address, so put yours in its place.
 
 ```sh
 export LENS_TOKEN=lens_...
