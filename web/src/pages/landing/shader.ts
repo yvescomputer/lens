@@ -137,10 +137,10 @@ float loupe(vec2 p, float animal, float radius) {
   vec2 f = body + vec2(0., (1. - animal) * 12.);
   all = min(all, min(foot(f), foot(f - vec2(17., 0.))));
   all = max(all, -disc(p, radius));
-  if (animal > .02) {
+  if (animal > .15) {
     vec2 e = p - (vec2(-3., -1.) + uGaze);
     e.y /= max(uBlink, .08);
-    float r = 8. * smoothstep(0., 1., animal);
+    float r = 8. * smoothstep(.15, 1., animal);
     float pupil = max(disc(e, r), -disc(e + 3. * r / 8., 2.5 * r / 8.));
     all = min(all, max(pupil * max(uBlink, .08), disc(p, radius + 1.)));
   }
