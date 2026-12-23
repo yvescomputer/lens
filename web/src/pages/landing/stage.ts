@@ -1,5 +1,6 @@
-// Moves the opening of the landing page: scrolling flies into the full stop of the headline, and Loupe is
-// the glass under the pointer. The page works without any of this, see Landing.tsx.
+// Moves the opening of the landing page: scrolling flies into the full stop of the headline and through a
+// tunnel of failures, what the visitor types becomes the headline, and Loupe is the glass under the pointer.
+// The page works without any of this, see Landing.tsx.
 import { Field, type Scene } from './field'
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
@@ -11,11 +12,12 @@ export const ramp = (x: number, a: number, b: number) => {
 }
 
 /** Where things happen, in screen heights scrolled. The section is as long as END plus one screen. */
-export const DIVE = [0.06, 1.45] as const
-export const COUNT = [1.3, 2.05] as const
-export const ASK = [2.15, 3.45] as const
-export const CALM = [3.4, 3.95] as const
-export const END = 4.4
+export const DIVE = [0.06, 1.35] as const
+export const EXIT = [1.45, 2.65] as const
+export const COUNT = [2.55, 3.3] as const
+export const ASK = [3.4, 4.8] as const
+export const CALM = [4.75, 5.3] as const
+export const END = 5.75
 
 type Point = { x: number; y: number }
 const SMALL = 'button, a, p, input, .copy, .site-head'
@@ -118,6 +120,47 @@ function dot(font: string): { x: number; y: number; r: number } {
   return { x: (a + b) / 400, y: ((t + l) / 2 - 160) / 200, r: Math.max(b - a, l - t) / 400 }
 }
 
+const TIGHT = 0.545 // from one letter to the next in the headline, in em
+
+/** Breaks a text into the lines that let it be as large as possible. It breaks inside of a word only when that helps a lot. */
+export function setLarge(text: string, width: number, height: number): { size: number; lines: string[] } {
+  let best = { size: 0, lines: [text] }
+  const parts = text.match(/[^\s._/-]+[._/-]*\s*|[._/-]+\s*/g) ?? [text]
+  const longest = Math.max(...parts.map((p) => p.trim().length))
+  for (let per = 1; per <= text.length; per++) {
+    const lines: string[] = []
+    for (const part of parts) {
+      const last = lines.at(-1)
+      if (last !== undefined && (last + part).trimEnd().length <= per) lines[lines.length - 1] = last + part
+      else for (let i = 0; i < part.trimEnd().length; i += per) lines.push(i + per < part.trimEnd().length ? part.slice(i, i + per) : part.slice(i))
+    }
+    if (lines.length > 3) continue
+    const set = lines.map((l) => l.trimEnd())
+    // One more letter for the full stop.
+    const widest = Math.max(...set.map((l, i) => l.length + (i === set.length - 1 ? 1 : 0)))
+    const size = Math.min(width / (widest * TIGHT), height / (set.length * 0.93))
+    if (size * (per < longest ? 0.55 : 1) > best.size) best = { size, lines: set }
+  }
+  return best
+}
+
+/** Draws what the visitor typed where the headline was. Returns the full stop. */
+function engraveTyped(c: CanvasRenderingContext2D, text: string, box: { x: number; y: number; width: number; height: number }): [number, number, number] {
+  const { size, lines } = setLarge(text, box.width, box.height)
+  const font = `700 ${size}px "Commit Mono", monospace`
+  c.font = font
+  c.fillStyle = '#f00'
+  const top = box.y + (box.height - lines.length * size * 0.93) / 2
+  let end: [number, number] = [box.x, top]
+  lines.forEach((line, y) => {
+    const base = top + y * size * 0.93 + size * 0.77
+    ;[...line].forEach((letter, x) => c.fillText(letter, box.x + x * size * TIGHT, base))
+    end = [box.x + line.length * size * TIGHT, base]
+  })
+  const d = dot(font)
+  return [end[0] + d.x * size, end[1] + d.y * size, d.r * size]
+}
+
 /** Draws the letters of an element where the browser has put them. Returns the full stop, which is left out. */
 function engrave(c: CanvasRenderingContext2D, title: HTMLElement, origin: DOMRect): [number, number, number] {
   const style = getComputedStyle(title)
@@ -161,13 +204,39 @@ const BLINK = (time: number) => {
 
 function still(field: Field, cell: number): Scene {
   return {
-    time: 0, print: 1, cell, cellBig: cell, stop: [0, 0, 0], anchor: [0, 0], zoom: 1, zoomEnd: 1, hole: [0, 0, 0, 0], wall: 0, wipe: 0,
+    time: 0, print: 1, cell, cellBig: cell, stop: [0, 0, 0], anchor: [0, 0], zoom: 1, zoomEnd: 1, focus: 0, travel: 0, bend: [0, 0], exit: 0, shocks: [], hole: [0, 0, 0, 0], wall: 0, wipe: 0,
     cipher: false, loupe: [field.width / 2, field.height / 2, 5, 0], gaze: [0, 0], sway: 0, blink: 1, show: 1,
   }
 }
 
-/** The opening. Returns a function that ends it, or nothing if this browser cannot draw it. */
-export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLost: () => void): (() => void) | undefined {
+/** Clicks throw waves through the letters. */
+function waves(screen: HTMLElement) {
+  let all: { x: number; y: number; at: number }[] = []
+  const add = (x: number, y: number) => { all = [...all.slice(-2), { x, y, at: performance.now() }] }
+  const down = (e: PointerEvent) => {
+    if (e.target instanceof Element && e.target.closest(SMALL)) return
+    const box = screen.getBoundingClientRect()
+    add(e.clientX - box.left, e.clientY - box.top)
+  }
+  screen.addEventListener('pointerdown', down)
+  return {
+    add,
+    get now() { return all.map((w) => [w.x, w.y, (performance.now() - w.at) / 1000] as const) },
+    stop: () => screen.removeEventListener('pointerdown', down),
+  }
+}
+
+export interface Stage {
+  /** Makes this the headline and lights up its lines on the wall. '' brings the headline of the page back. */
+  type(text: string): void
+  close(): void
+}
+
+/** What lights up on the wall with each step of the agent. '' is everything. */
+export type Sights = readonly string[]
+
+/** The opening, or nothing if this browser cannot draw it. */
+export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, sights: Sights, onLost: () => void): Stage | undefined {
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
   const canvas = $<HTMLCanvasElement>('canvas')
   const screen = $('.screen')
@@ -179,6 +248,7 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
   canvas.addEventListener('webglcontextlost', onLost)
 
   let ready = false
+  let typed = ''
   let stop: [number, number, number] = [0, 0, 0]
   let homes: { x: number; y: number; u: number }[] = []
   let holes: [number, number, number, number][] = []
@@ -186,6 +256,24 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
   let high = innerHeight
   let small = 4
   const pointer = watch(screen, screen)
+  const wave = waves(screen)
+  const dots = [new Spring(0, 22), new Spring(0, 22), new Spring(0, 22)] as const
+
+  const letters = (box: DOMRect) => (c: CanvasRenderingContext2D) => {
+    // A soft edge has a smooth middle, which is what the shader cuts along.
+    c.filter = 'blur(2px)'
+    if (typed) {
+      const t = title.getBoundingClientRect()
+      const free = homes[0] ? homes[0].x - 24 * homes[0].u - 20 : box.width
+      const left = t.left - box.left
+      stop = engraveTyped(c, typed, { x: left, y: t.top - box.top, width: (box.width < 760 ? box.width - left : free) - left, height: t.height })
+    } else stop = engrave(c, title, box)
+  }
+  const free = (box: DOMRect) => (c: CanvasRenderingContext2D) => {
+    clear(c, copy, box, 0)
+    const head = document.querySelector('.site-head')
+    for (const el of head?.children ?? []) if (!el.matches('.skip')) clear(c, el, new DOMRect(0, -scrollY), 14)
+  }
 
   const measure = () => {
     const box = screen.getBoundingClientRect()
@@ -195,20 +283,13 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
     small = smallCell(width)
     // The parts move while the page scrolls. They are measured where they rest.
     for (const el of [copy, count, ask, found]) el.style.transform = 'none'
-    field.resize(width, height, (c) => {
-      // A soft edge has a smooth middle, which is what the shader cuts along.
-      c.filter = 'blur(2px)'
-      stop = engrave(c, title, box)
-      c.filter = 'none'
-      clear(c, copy, box, 0)
-      const head = document.querySelector('.site-head')
-      for (const el of head?.children ?? []) if (!el.matches('.skip')) clear(c, el, new DOMRect(0, -scrollY), 14)
-    })
     homes = perches.map((el) => {
       const b = el.getBoundingClientRect()
       const u = Math.min(b.width, b.height) / 64
       return { x: b.left - box.left + 24 * u, y: b.bottom - box.top - (60 - 32) * u, u }
     })
+    field.resize(width, height, letters(box), free(box))
+    dots.forEach((d, i) => { [d.x, d.v] = [stop[i]!, 0] })
     const hole = (el: HTMLElement): [number, number, number, number] => {
       const b = el.getBoundingClientRect()
       return [b.left - box.left - 26, b.top - box.top - 20, b.right - box.left + 26, b.bottom - box.top + 20]
@@ -224,6 +305,8 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
   const start = homes[0] ?? { x: 0, y: 0, u: 4 }
   const [x, y, u, animal] = [new Spring(start.x, 13), new Spring(start.y, 13), new Spring(start.u, 11), new Spring(1, 11)]
   const [gx, gy, sway] = [new Spring(0, 16), new Spring(0, 16), new Spring(0, 9)]
+  const [bx, by, focus] = [new Spring(0, 5), new Spring(0, 5), new Spring(0, 10)]
+  let last = -1
   let v = -1
   let placed = false
   const shown = new Map<HTMLElement, number>()
@@ -243,10 +326,16 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
     v = v < 0 ? scrolled : v + (scrolled - v) * (1 - Math.exp(-dt * 11))
     if (Math.abs(scrolled - v) < 5e-4) v = scrolled
 
+    dots.forEach((d, i) => d.to(stop[i]!, dt))
     const dive = ramp(v, ...DIVE)
-    const anchor = [mix(stop[0], width / 2, dive), mix(stop[1], height / 2, dive)] as const
-    const zoomEnd = (Math.hypot(width, height) / 2 / Math.max(stop[2], 1)) * 1.12
+    const spot = dots.map((d) => d.x) as [number, number, number]
+    const anchor = [mix(spot[0], width / 2, dive), mix(spot[1], height / 2, dive)] as const
+    const zoomEnd = (Math.hypot(width, height) / 2 / Math.max(spot[2], 1)) * 1.12
     const zoom = Math.exp(Math.log(zoomEnd) * dive)
+    // The far end of the tunnel comes closer at an even pace, so it grows faster and faster.
+    const near = clamp((v - EXIT[0]) / (EXIT[1] - EXIT[0]))
+    const exit = near > 0 ? Math.exp(mix(Math.log(FAR), Math.log(1.08), 1 - (1 - near) ** 1.6)) : 0
+    const travel = near > 0 ? -1 / exit / WIDE : -1 / FAR / WIDE - (EXIT[0] - v) * 1400
     const calm = ramp(v, ...CALM)
     const awake = v > CALM[0]
 
@@ -261,6 +350,11 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
       if (t > 0.5) step = i
       show(el, t, 14 * (1 - t))
     })
+    const seen = v > ASK[0] ? (sights[step] ?? '') : v < DIVE[1] ? typed : ''
+    field.find(seen)
+    focus.to(seen ? 1 : 0, dt)
+    if (step !== last && step > last && !awake) wave.add(x.x, y.x)
+    last = step
 
     // Loupe sits next to the headline until the pointer needs a glass, and next to the answer at the end.
     const scripted = v > COUNT[0] - 0.2
@@ -280,11 +374,11 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
             ? { x: width * 0.72, y: holes[1]![3] + glass * 17, u: glass * 0.8 }
             : { x: Math.min(width - glass * 24, mark.x + glass * 26), y: mark.y, u: glass * 0.8 }
         tool = true
-      } else if (v > 0.12 || (pointer.quiet > 5000 && time > 2.4 && time % 15 < 9)) {
+      } else if (v > 0.12 || (pointer.quiet > 5000 && !typed && time > 2.4 && time % 15 < 9)) {
         // Nobody holds the glass, so it reads the headline on its own.
         const t = (time % 15) * 0.7
         to = v > 0.12
-          ? { x: anchor[0] + Math.min(stop[2] * zoom * 0.5, width * 0.26), y: anchor[1] + Math.min(stop[2] * zoom * 0.45, height * 0.24), u: glass }
+          ? { x: anchor[0] + Math.min(spot[2] * zoom * 0.5, width * 0.26), y: anchor[1] + Math.min(spot[2] * zoom * 0.45, height * 0.24), u: glass }
           : { x: mix(0.16, 0.6, 0.5 - 0.5 * Math.cos(t)) * width, y: stop[1] - height * (0.24 + 0.16 * Math.cos(t * 1.9)), u: glass }
         tool = true
       }
@@ -305,6 +399,10 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
     gy.to(((look.y - y.x) / far) * 4.6 + 1, dt)
     screen.dataset.glass = String(tool && !!pointer.at)
 
+    const lead = pointer.at ?? { x: width * (0.5 + 0.3 * Math.sin(time * 0.6)), y: height * (0.5 + 0.3 * Math.cos(time * 0.47)) }
+    bx.to((lead.x / width - 0.5) * 0.42, dt)
+    by.to((lead.y / height - 0.5) * 0.3, dt)
+
     const from = homes[1]!
     const reach = Math.hypot(Math.max(from.x, width - from.x), Math.max(from.y, height - from.y)) + 20
     const part = v < (COUNT[1] + ASK[0]) / 2 ? 0 : v < CALM[0] + 0.05 ? 1 : 2
@@ -313,8 +411,13 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
       ...still(field, small),
       time,
       print: time / 1.25,
+      focus: clamp(focus.x),
+      travel,
+      bend: [bx.x * dive, by.x * dive],
+      exit,
+      shocks: wave.now,
       cellBig: clamp(width / 105, 8, 15),
-      stop,
+      stop: spot,
       anchor,
       zoom,
       zoomEnd,
@@ -336,15 +439,27 @@ export function openStage(root: HTMLElement, text: Uint8Array<ArrayBuffer>, onLo
     if (gone) return
     end = run(screen, field, measure, frame)
   })
-  return () => {
+  const close = () => {
     gone = true
     end?.()
     delete root.dataset.drawn
     pointer.stop()
+    wave.stop()
     canvas.removeEventListener('webglcontextlost', onLost)
     for (const el of [copy, count, ask, found, ...steps]) el.removeAttribute('style')
   }
+  const type = (next: string) => {
+    if (next === typed) return
+    typed = next
+    const box = screen.getBoundingClientRect()
+    if (ready) field.engrave(letters(box), free(box))
+  }
+  return { type, close }
 }
+
+const FAR = 0.012
+/** The width of a letter on the wall of the tunnel, see failures() in shader.ts. */
+const WIDE = ((Math.PI * 2) / 128) * (0.6 / 1.4)
 
 const inside = (p: Point, [a, b, c, d]: readonly [number, number, number, number], room: number) =>
   p.x > a - room && p.x < c + room && p.y > b - room && p.y < d + room
@@ -355,11 +470,12 @@ export function openCipher(root: HTMLElement, text: Uint8Array<ArrayBuffer>): ((
   const field = Field.open(canvas, text)
   if (!field) return
   const pointer = watch(root, root)
+  const wave = waves(root)
   let ready = false
   const measure = () => {
     const box = root.getBoundingClientRect()
     if (!box.width) return
-    field.resize(box.width, box.height, (c) => root.querySelectorAll('[data-clear]').forEach((el) => clear(c, el, box, 20)))
+    field.resize(box.width, box.height, () => {}, (c) => root.querySelectorAll('[data-clear]').forEach((el) => clear(c, el, box, 20)))
     ready = true
   }
   const [x, y, sway] = [new Spring(-200, 12), new Spring(200, 12), new Spring(0, 9)]
@@ -372,7 +488,7 @@ export function openCipher(root: HTMLElement, text: Uint8Array<ArrayBuffer>): ((
     x.to(to.x, dt)
     y.to(to.y, dt)
     sway.to(clamp((x.x - before) / Math.max(dt, 0.004) / 2600, -0.5, 0.5), dt)
-    field.draw({ ...still(field, clamp(width / 260, 4.4, 6)), time, cipher: true, loupe: [x.x, y.x, glass / 19.4, 0], sway: sway.x })
+    field.draw({ ...still(field, clamp(width / 260, 4.4, 6)), time, cipher: true, shocks: wave.now, loupe: [x.x, y.x, glass / 19.4, 0], sway: sway.x })
   }
   let end: (() => void) | undefined
   let gone = false
@@ -383,6 +499,6 @@ export function openCipher(root: HTMLElement, text: Uint8Array<ArrayBuffer>): ((
     gone = true
     end?.()
     pointer.stop()
+    wave.stop()
   }
 }
-

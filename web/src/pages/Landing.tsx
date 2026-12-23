@@ -8,8 +8,9 @@ import { A } from '../router'
 import { Code, Tabs } from '../ui'
 import { openFacts } from './landing/facts'
 import { Opening } from './landing/Opening'
-import { Cipher, Squeeze } from './landing/Proof'
-import { SiteFoot, SiteHead } from './Site'
+import { Pricing } from './landing/Pricing'
+import { Cipher, Setup, Squeeze } from './landing/Proof'
+import { REPO, SiteFoot, SiteHead } from './Site'
 import './landing.css'
 
 const loadExplore = () => import('../explore/Explore')
@@ -53,37 +54,29 @@ export default function Landing() {
     <>
       <SiteHead />
       <main id="main" tabIndex={-1} className="landing">
-        <Opening facts={facts} live={live} onLost={lost} onTry={reach} />
+        <Opening facts={facts} live={live} onLost={lost} onTry={(search) => (search ? show({ q: `['shop']\n| search ${JSON.stringify(search)}`, live: false }) : reach())} />
 
         <section className={held ? 'demo held' : 'demo'} aria-labelledby="demo-title" ref={demo} tabIndex={-1} onPointerDown={() => setHeld(true)} onKeyDown={() => setHeld(true)}>
           <div className="demo-head">
             <h2 className="loud" id="demo-title">Now you look.</h2>
-            <p>This is Lens itself, running on the same logs inside your browser. Click a value to filter by it, drag over the bars to zoom, or open a red line.</p>
+            <p>The real Lens app runs right here on the same sample logs: click a value to filter, drag the bars to zoom, or open a red line.</p>
           </div>
           <div className="demo-frame">
             {story && <Suspense><Explore key={view.turn} source={story.source} memory={start} /></Suspense>}
           </div>
         </section>
 
-        <Chapter title="Your agent sees the same logs" aside={<>Lens is an MCP server. <A href="/docs/agents">Connect an agent</A></>}>
+        <Chapter title="Your agent reads the same logs." aside={<>Connect Claude, Codex, Cursor or VS Code over MCP to run the exact five-call investigation shown here. <A href="/docs/agents">Connect an agent</A></>}>
           {story ? <Transcript story={story} onShow={show} /> : <p className="dim">Loading the sample logs</p>}
         </Chapter>
 
-        <Squeeze />
+        <Setup />
 
-        <Chapter title="Sending logs" aside={<>Also Rust, Swift, Ruby, Java, PHP, .NET, Elixir and Vector. <A href="/docs/sdks">All SDKs</A></>}>
+        <Chapter title="Ten SDKs, or just curl." aside={<>Send logs from ten SDKs, OpenTelemetry or plain curl, and Lens creates the dataset on the first event with no schema. <A href="/docs/sdks">All SDKs</A></>}>
           <Send />
         </Chapter>
 
-        <Chapter title="What it costs">
-          <table className="ledger">
-            <tbody>
-              <tr><th scope="row">On lens.yves.computer</th><td>Free, and invite only for now. 5 GB of logs per month before compression, kept for up to 30 days, in up to 20 datasets. With an invite you can <A href="/signup">create an account</A>.</td></tr>
-              <tr><th scope="row">Past 5 GB</th><td>New events are refused until the first of the next month. Searching keeps working. You cannot get a bill, because there is no paid plan.</td></tr>
-              <tr><th scope="row">On your own server</th><td>Whatever the server costs. Lens is one process that writes to one directory. 2 cores and 4 GB of memory are enough to start. There is no database, queue or bucket to run next to it, and you set the limits.</td></tr>
-            </tbody>
-          </table>
-        </Chapter>
+        <Squeeze />
 
         <Cipher text={facts.text} live={live} />
 
@@ -98,20 +91,22 @@ export default function Landing() {
           </table>
         </Chapter>
 
-        <Chapter title="What Lens does not do">
+        <Pricing />
+
+        <Chapter title="What Lens does not do.">
           <ul className="plain">
             <li>Metrics and profiling. OpenTelemetry spans are stored as events and shown as a trace, and that is all.</li>
-            <li>High availability. Lens runs on one machine. Backups are up to whoever runs it.</li>
-            <li>Certificates for your auditor. There is no SOC 2 report and nobody outside has audited the code yet. It is <A href="/docs/security">described</A> and open.</li>
+            <li>High availability. Lens runs on one machine, with no replication. Backups are up to whoever runs it.</li>
+            <li>Certificates for your auditor. There is no SOC 2 or ISO 27001 report, and nobody outside has audited the code yet. The <A href="/docs/security">security design</A> is documented and the <a href={REPO}>source code</a> is public.</li>
           </ul>
         </Chapter>
 
         <div className="closing">
-          <h2 className="loud">The first log takes about a minute.</h2>
+          <h2 className="loud">First log in about a minute.</h2>
           <Loupe mood="happy" size={220} />
           <div className="actions">
-            <A className="btn primary" href="/docs/self-hosting">Run it yourself</A>
-            <A className="btn" href="/docs/quickstart">Read the quickstart</A>
+            <A className="btn primary" href="/signup">Start free</A>
+            <A className="btn" href="/docs/self-hosting">Run it yourself</A>
           </div>
         </div>
       </main>

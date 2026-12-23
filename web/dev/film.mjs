@@ -1,5 +1,5 @@
 // Pictures of the moving opening of the landing page, in screen heights scrolled:
-//   node dev/film.mjs /tmp/film 0 0.8 1.6 3 4.4      (needs `pnpm preview` or BASE=url)
+//   node dev/film.mjs /tmp/film 0 0.8 1.6 3 4.4      (needs `pnpm preview` or BASE=url; TYPE=text searches the wall)
 import { mkdirSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 
@@ -11,10 +11,11 @@ const phone = width < 700
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] })
 const page = await browser.newPage({ viewport: { width, height }, colorScheme, hasTouch: phone, isMobile: phone, deviceScaleFactor: Number(process.env.DPR ?? 1) })
-page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.text()))
+page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.text().slice(0, 600)))
 page.on('pageerror', (e) => console.log(e.message))
 await page.goto(base)
 await page.waitForTimeout(2200)
+if (process.env.TYPE) await page.locator('#wall').fill(process.env.TYPE)
 const mouse = process.env.MOUSE?.split(',').map(Number)
 for (const stop of stops) {
   await page.evaluate((y) => scrollTo(0, y * innerHeight), Number(stop))

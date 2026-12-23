@@ -26,13 +26,35 @@ export function Squeeze() {
         <p className="kept"><mark>{EVENT.slice(0, STORED_BYTES)}</mark></p>
       </div>
       <div className="measured">
-        <p>This is an event of average size in our benchmark, and the marked part is how much room it takes in Lens. Lens sorts events into columns, compresses them and encrypts the result. That takes 6.6 times less space than the JSON.</p>
+        <p>The marked slice shows how much room an average benchmark event takes after Lens sorts it into columns, compresses it and encrypts it. Across two million events, encrypted Parquet files took 6.6 times less space than raw JSON and beat gzip too.</p>
         <dl>
           <div><dt>327,000</dt><dd>events a second accepted, encrypted and synced to disk</dd></div>
           <div><dt>1.8 ms</dt><dd>until a single event is safe on disk and can be searched</dd></div>
           <div><dt>11 to 91 ms</dt><dd>for most queries over a day with 2 million events</dd></div>
         </dl>
         <p className="fine">Measured on one desktop PC with generated logs, in the storage engine without the network. <a href={`${REPO}/blob/main/docs/BENCHMARKS.md`}>How we measured, and what was slower</a></p>
+      </div>
+    </section>
+  )
+}
+
+const REPORTS = [
+  ['look', 'Next.js shop with 14 routes, logs with console.log'],
+  ['install', 'One event per request, in lib/log.ts and proxy.ts'],
+  ['event', 'POST /api/checkout arrived with 11 fields'],
+  ['watch', 'Mails you above 5 errors in 5 minutes, and a dashboard'],
+  ['done', 'Three questions are waiting for you'],
+] as const
+
+/** What the person sees while their agent works, see app/Setup.tsx for the real one. */
+export function Setup() {
+  const [ref, seen] = useSeen<HTMLDivElement>()
+  return (
+    <section className="by-agent" aria-labelledby="by-agent">
+      <h2 className="loud" id="by-agent">“Set up Lens in this project.”</h2>
+      <div className={seen ? 'reports seen' : 'reports'} ref={ref}>
+        <p>Paste one line into your coding agent. It reads your code, adds logging where it helps, proves it with a real event, and tells you what it did while you watch.</p>
+        <ol>{REPORTS.map(([step, note], i) => <li key={step} style={{ '--i': i } as React.CSSProperties}><b>{step}</b><span>{note}</span></li>)}</ol>
       </div>
     </section>
   )
@@ -52,7 +74,10 @@ export function Cipher({ text, live }: { text: Uint8Array<ArrayBuffer>; live: bo
   return (
     <div className={draws ? 'cipher live' : 'cipher'} ref={root}>
       {draws && <canvas aria-hidden="true" />}
-      <h2 className="loud" data-clear>A stolen disk <br />says nothing.</h2>
+      <div data-clear>
+        <h2 className="loud">A stolen disk <br />says nothing.</h2>
+        <p>Every organisation gets its own AES-256-GCM key, wrapped with X25519 and ML-KEM-768 and locked to a root key kept outside the data directory.</p>
+      </div>
     </div>
   )
 }

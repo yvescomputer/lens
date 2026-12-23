@@ -5,7 +5,7 @@ import { FRAGMENT, VERTEX } from './shader'
 const WIDTH = 128
 const ROWS = 768
 const FAILURES = 256
-const LENGTH = 108
+const LENGTH = 124
 
 /** The width of a letter of Commit Mono, in em. */
 export const ADVANCE = 0.6
@@ -22,6 +22,13 @@ export interface Scene {
   anchor: readonly [number, number]
   zoom: number
   zoomEnd: number
+  /** How much the lines that were not searched for step back. */
+  focus: number
+  travel: number
+  bend: readonly [number, number]
+  exit: number
+  /** Up to three waves: middle and age in seconds. */
+  shocks: readonly (readonly [number, number, number])[]
   hole: readonly [number, number, number, number]
   wall: number
   wipe: number
@@ -42,7 +49,9 @@ export function lineOf(e: LogEvent): string {
       else if (!String(v).includes('\n')) fields.push(`${before}${k}=${String(v)}`)
     }
   }
-  add(e.attrs ?? {})
+  // What people look for comes first, since long lines are cut.
+  const { version, region, kind: _, name: __, parent_span_id: ___, ...rest } = e.attrs ?? {}
+  add({ ...(version ? { version } : {}), ...(region ? { region } : {}), ...rest })
   if (e.trace_id) fields.push(`trace_id=${e.trace_id}`)
   fields.push(`id=${e._id}`)
   return `${clockMs(e._time)} ${(e.level ?? '').padEnd(5)} ${(e.service ?? '').padEnd(8)} ${e.message ?? ''}  ${fields.join(' ')}`.slice(0, LENGTH)
@@ -66,6 +75,27 @@ export function pack(ordinary: string[], failed: string[]): Uint8Array<ArrayBuff
   return out
 }
 
+/** Marks where a text stands in packed lines: 255 for its letters, 90 for the rest of the line. Case does not matter. */
+export function search(text: Uint8Array, find: string): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(text.length)
+  const want = [...find.toLowerCase()].map((c) => c.charCodeAt(0))
+  if (!want.length) return out
+  const lower = (c: number) => (c > 64 && c < 91 ? c + 32 : c)
+  for (let row = 0; row < text.length; row += WIDTH) {
+    let found = false
+    for (let x = 0; x + want.length <= LENGTH; x++) {
+      let i = 0
+      while (i < want.length && lower(text[row + x + i]!) === want[i]) i++
+      if (i < want.length) continue
+      if (!found) out.fill(90, row, row + LENGTH)
+      found = true
+      out.fill(255, row + x, row + x + i)
+      x += i - 1
+    }
+  }
+  return out
+}
+
 /** The printable ASCII letters in a grid of 16 x 6, white on black. */
 function atlas(): HTMLCanvasElement {
   const [w, h] = [64, 64 / ADVANCE * LEADING]
@@ -83,7 +113,7 @@ function atlas(): HTMLCanvasElement {
   return canvas
 }
 
-const NAMES = ['Atlas', 'Text', 'Mask', 'View', 'Scale', 'Time', 'Print', 'Ink', 'Paper', 'Alarm', 'Cell', 'CellBig', 'Stop', 'Anchor', 'Zoom', 'ZoomEnd', 'Hole', 'Wall', 'Wipe', 'Cipher', 'Loupe', 'Gaze', 'Sway', 'Blink', 'Show'] as const
+const NAMES = ['Atlas', 'Text', 'Mask', 'Lit', 'Swap', 'Focus', 'Travel', 'Bend', 'Exit', 'Shock', 'View', 'Scale', 'Time', 'Print', 'Ink', 'Paper', 'Alarm', 'Cell', 'CellBig', 'Stop', 'Anchor', 'Zoom', 'ZoomEnd', 'Hole', 'Wall', 'Wipe', 'Cipher', 'Loupe', 'Gaze', 'Sway', 'Blink', 'Show'] as const
 
 /** Browsers do not count their own software renderer as a caveat, but it is far too slow for this. */
 function drawnByTheProcessor(gl: WebGL2RenderingContext): boolean {
@@ -103,6 +133,9 @@ export class Field {
   private slow = 0
   private spent = 0
   private last = 0
+  private painted?: { canvas: HTMLCanvasElement; letters: HTMLCanvasElement }
+  private swapped = 0
+  private lit = ''
   private sharp = Math.min(devicePixelRatio || 1, 2)
   width = 0
   height = 0
@@ -126,12 +159,13 @@ export class Field {
     return new Field(canvas, gl, program, text)
   }
 
-  private constructor(readonly canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext, private program: WebGLProgram, text: Uint8Array<ArrayBuffer>) {
+  private constructor(readonly canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext, private program: WebGLProgram, private text: Uint8Array<ArrayBuffer>) {
     gl.useProgram(program)
     this.at = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(program, `u${n}`)])) as typeof this.at
     gl.uniform1i(this.at.Atlas, 0)
     gl.uniform1i(this.at.Text, 1)
     gl.uniform1i(this.at.Mask, 2)
+    gl.uniform1i(this.at.Lit, 3)
     gl.bindVertexArray(gl.createVertexArray())
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
 
@@ -142,8 +176,11 @@ export class Field {
     this.texture(1, gl.NEAREST, gl.NEAREST)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, WIDTH, ROWS + FAILURES, 0, gl.RED, gl.UNSIGNED_BYTE, text)
 
+    this.texture(3, gl.NEAREST, gl.NEAREST)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, WIDTH, ROWS + FAILURES, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(text.length))
+
     this.texture(2, gl.LINEAR, gl.LINEAR)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(2))
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     this.colours()
   }
 
@@ -172,23 +209,81 @@ export class Field {
     set(this.at.Alarm, style.caretColor)
   }
 
-  /** `paint` draws the headline in red and the clear places in green, in CSS pixels. */
-  resize(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
+  /** Replaces the lines on the wall. */
+  write(text: Uint8Array<ArrayBuffer>) {
+    this.text = text
+    this.fill(1, text)
+    const again = this.lit
+    this.lit = ''
+    this.find(again)
+  }
+
+  /** Lights up every line that has this text. '' keeps the last ones, for the time they need to fade. */
+  find(what: string) {
+    if (!what || what === this.lit) return
+    this.lit = what
+    this.fill(3, search(this.text, what))
+  }
+
+  private fill(unit: number, bytes: Uint8Array<ArrayBuffer>) {
+    const { gl } = this
+    gl.activeTexture(gl.TEXTURE0 + unit)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDTH, ROWS + FAILURES, gl.RED, gl.UNSIGNED_BYTE, bytes)
+  }
+
+  /** `letters` draws the headline in red and `clear` the places without letters in green, in CSS pixels. */
+  resize(width: number, height: number, letters: (c: CanvasRenderingContext2D) => void, clear: (c: CanvasRenderingContext2D) => void) {
     this.width = width
     this.height = height
     this.fit()
-    const { gl } = this
+    this.painted = undefined
+    this.engrave(letters, clear)
+    this.swapped = 0
+  }
+
+  /** Draws a headline. The one before it turns into it. */
+  engrave(letters: (c: CanvasRenderingContext2D) => void, clear: (c: CanvasRenderingContext2D) => void) {
+    const { gl, width, height } = this
     const scale = Math.min(2, 4096 / Math.max(width, height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(width * scale)
-    canvas.height = Math.round(height * scale)
-    const c = canvas.getContext('2d')!
-    c.fillRect(0, 0, canvas.width, canvas.height)
-    c.scale(canvas.width / width, canvas.height / height)
-    c.globalCompositeOperation = 'lighter'
-    paint(c)
+    const make = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(width * scale)
+      canvas.height = Math.round(height * scale)
+      const c = canvas.getContext('2d')!
+      c.scale(canvas.width / width, canvas.height / height)
+      return c
+    }
+    const now = make()
+    letters(now)
+    const all = this.painted?.canvas.getContext('2d') ?? make()
+    all.save()
+    all.resetTransform()
+    const { canvas } = all
+    all.globalCompositeOperation = 'source-over'
+    all.fillStyle = '#000'
+    all.fillRect(0, 0, canvas.width, canvas.height)
+    all.globalCompositeOperation = 'lighter'
+    if (this.painted) {
+      // The old letters are red. This turns them blue.
+      const old = this.painted.letters.getContext('2d')!
+      old.save()
+      old.resetTransform()
+      old.globalCompositeOperation = 'source-in'
+      old.fillStyle = '#00f'
+      old.fillRect(0, 0, canvas.width, canvas.height)
+      old.restore()
+      all.drawImage(this.painted.letters, 0, 0)
+    }
+    all.drawImage(now.canvas, 0, 0)
+    all.restore()
+    all.save()
+    all.globalCompositeOperation = 'lighter'
+    clear(all)
+    all.restore()
+    this.painted = { canvas, letters: now.canvas }
+    this.swapped = performance.now()
     gl.activeTexture(gl.TEXTURE2)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, canvas)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
   }
 
   private fit() {
@@ -227,6 +322,12 @@ export class Field {
     gl.uniform2f(at.Anchor, ...s.anchor)
     gl.uniform1f(at.Zoom, s.zoom)
     gl.uniform1f(at.ZoomEnd, s.zoomEnd)
+    gl.uniform1f(at.Swap, Math.min(1, (performance.now() - this.swapped) / 260))
+    gl.uniform1f(at.Focus, s.focus)
+    gl.uniform1f(at.Travel, s.travel)
+    gl.uniform2f(at.Bend, ...s.bend)
+    gl.uniform1f(at.Exit, s.exit)
+    gl.uniform3fv(at.Shock, [0, 1, 2].flatMap((i) => s.shocks[i] ?? [0, 0, -1]))
     gl.uniform4f(at.Hole, ...s.hole)
     gl.uniform1f(at.Wall, s.wall)
     gl.uniform1f(at.Wipe, s.wipe)
