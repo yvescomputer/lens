@@ -29,6 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the filter compares with the commit before the push
           persist-credentials: false
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -225,6 +226,19 @@ jobs:
           persist-credentials: false
       - run: swift test
 
+  # Linux skips the code behind #if canImport(Darwin), canImport(os) and os(iOS).
+  sdk-swift-apple:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.changed), 'swift')
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test
+      - run: xcodebuild build -scheme Lens -destination 'generic/platform=iOS' -quiet
+
   sdk-ruby:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.changed), 'ruby')
@@ -334,7 +348,7 @@ jobs:
   # One check to require in the branch rules. Jobs that were skipped count as passed.
   done:
     if: always()
-    needs: [changes, server, web, image, sdk-go, sdk-rust, sdk-javascript, sdk-python, sdk-swift, sdk-ruby, sdk-java, sdk-php, sdk-dotnet, sdk-elixir, secrets]
+    needs: [changes, server, web, image, sdk-go, sdk-rust, sdk-javascript, sdk-python, sdk-swift, sdk-swift-apple, sdk-ruby, sdk-java, sdk-php, sdk-dotnet, sdk-elixir, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

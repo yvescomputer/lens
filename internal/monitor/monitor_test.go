@@ -324,11 +324,16 @@ func TestWebhookStaysPublic(t *testing.T) {
 	defer inside.Close()
 	g := newRig(t)
 	g.client.Transport = safeTransport()
-	for _, url := range []string{inside.URL, strings.Replace(inside.URL, "127.0.0.1", "localhost", 1), strings.Replace(inside.URL, "127.0.0.1", "[::ffff:127.0.0.1]", 1), "https://169.254.169.254/latest/meta-data", "https://[::1]:1/", "https://0.0.0.0:1/", "https://2130706433/"} {
+	for _, url := range []string{inside.URL, strings.Replace(inside.URL, "127.0.0.1", "localhost", 1), strings.Replace(inside.URL, "127.0.0.1", "[::ffff:127.0.0.1]", 1), "https://169.254.169.254/latest/meta-data", "https://[::1]:1/", "https://0.0.0.0:1/"} {
 		m := &Monitor{ID: "mon_1", Notify: Notify{Webhook: url}}
 		if err := g.sendWebhook(context.Background(), m, kindTest, nil); !errors.Is(err, errNotPublic) {
 			t.Errorf("%s: %v", url, err)
 		}
+	}
+	// 127.0.0.1 as one number. Some resolvers accept it and the address check stops it, others say there is no such host.
+	number := strings.Replace(inside.URL, "127.0.0.1", "2130706433", 1)
+	if err := g.sendWebhook(context.Background(), &Monitor{ID: "mon_1", Notify: Notify{Webhook: number}}, kindTest, nil); err == nil {
+		t.Errorf("%s was accepted", number)
 	}
 	for addr, want := range map[string]bool{
 		"8.8.8.8": true, "2606:4700:4700::1111": true, "10.1.2.3": false, "100.64.0.1": false, "172.31.0.1": false, "192.168.1.1": false, "::ffff:10.0.0.1": false,
