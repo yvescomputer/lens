@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import type { ApiError, Field } from '../api'
 import { useMedia } from '../lib/hooks'
 import { applyCompletion, complete, type Completion, type Completions } from '../lql/complete'
@@ -91,10 +92,11 @@ export function QueryBar({ value, dataset, datasets, fields, onRun, onDraft, err
     const next = applyCompletion(draft, found!, item)
     // A field or a value is usually followed by more.
     const space = item.kind === 'field' && next.cursor === next.text.length ? ' ' : ''
-    change(next.text + space, next.cursor + space.length)
-    const el = area.current!
-    el.focus()
-    requestAnimationFrame(() => el.setSelectionRange(next.cursor + space.length, next.cursor + space.length))
+    const at = next.cursor + space.length
+    // Rendered at once: with the caret set a frame later, the next keys of a fast typist land in the wrong place.
+    flushSync(() => change(next.text + space, at))
+    area.current!.focus()
+    area.current!.setSelectionRange(at, at)
   }
   const run = () => {
     setOpen(false)
