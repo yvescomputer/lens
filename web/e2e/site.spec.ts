@@ -14,6 +14,55 @@ test('the landing page runs the real thing', async ({ page }) => {
   await expect(page.locator('.demo .side')).toContainText('3 services')
 })
 
+test('scrolling flies into the full stop and comes out with the cause', async ({ page }) => {
+  // The page only moves with a graphics card. Test machines have none, so this hides who draws.
+  await page.addInitScript(() => {
+    const ask = WebGL2RenderingContext.prototype.getExtension as (name: string) => unknown
+    WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      return name === 'WEBGL_debug_renderer_info' ? null : ask.call(this, name)
+    } as typeof WebGL2RenderingContext.prototype.getExtension
+  })
+  test.slow()
+  await page.setViewportSize({ width: 640, height: 480 })
+  await page.goto('/')
+  await expect(page.locator('.stage.live')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Logs for you and your agents.')
+  const at = (screens: number) => page.evaluate((s) => scrollTo(0, s * innerHeight), screens)
+  const [count, found] = [page.getByText(/checkouts failed in the last 24 minutes/), page.getByRole('heading', { name: 'A deploy did it.' })]
+  await expect(count).toBeHidden()
+  await at(1.8)
+  await expect(count).toBeVisible()
+  await at(3.3)
+  await expect(count).toBeHidden()
+  await expect(page.locator('.ask li').last()).toBeVisible()
+  await at(4.4)
+  await expect(found).toBeVisible()
+  await expect(page.locator('.ask')).toBeHidden()
+  await at(0)
+  await expect(found).toBeHidden()
+  await page.getByRole('button', { name: 'Try it on this page' }).click()
+  await expect(page.getByRole('heading', { name: 'Now you look.' })).toBeInViewport()
+})
+
+test('the landing page shows everything without a graphics card', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, { apply: (of, on, args) => (args[0] === 'webgl2' ? null : Reflect.apply(of, on, args)) })
+  })
+  await page.goto('/')
+  await expect(page.locator('.stage')).not.toHaveClass(/live/)
+  for (const text of ['Logs for you and your agents.', 'A deploy did it.', 'A stolen disk says nothing.']) await expect(page.getByRole('heading', { name: text })).toBeVisible()
+  await expect(page.getByText(/checkouts failed in the last 24 minutes/)).toBeVisible()
+})
+
+test('the wheel moves the page until someone uses the demo', async ({ page }) => {
+  await page.goto('/')
+  await expect(rows(page).first()).toBeVisible()
+  const list = page.locator('.demo .log-scroll')
+  await expect(list).toHaveCSS('overflow-y', 'hidden')
+  await rows(page).first().click()
+  await expect(list).toHaveCSS('overflow-y', 'auto')
+})
+
 test('the landing page holds still when asked to', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

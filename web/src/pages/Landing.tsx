@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { APPS } from '../app/snippets'
 import { Loupe } from '../brand'
 import type { Step, Story } from '../demo/story'
@@ -6,6 +6,9 @@ import { write, type ExploreState } from '../explore/state'
 import { useMedia, useTitle } from '../lib/hooks'
 import { A } from '../router'
 import { Code, Tabs } from '../ui'
+import { openFacts } from './landing/facts'
+import { Opening } from './landing/Opening'
+import { Cipher, Squeeze } from './landing/Proof'
 import { SiteFoot, SiteHead } from './Site'
 import './landing.css'
 
@@ -15,48 +18,58 @@ const Explore = lazy(() => loadExplore().then((m) => ({ default: m.Explore })))
 export default function Landing() {
   useTitle('Lens')
   const [story, setStory] = useState<Story>()
+  const now = useMemo(() => Date.now(), [])
+  const facts = useMemo(() => openFacts(now), [now])
   const still = useMedia('(prefers-reduced-motion: reduce)')
+  const [plain, setPlain] = useState(false)
+  const lost = useCallback(() => setPlain(true), [])
+  const live = !still && !plain
   const demo = useRef<HTMLElement>(null)
+  // Until someone uses the demo, the wheel moves the page and not the logs.
+  const [held, setHeld] = useState(false)
   const [view, setView] = useState({ turn: 0, search: '' })
   useEffect(() => {
     let gone = false
-    void Promise.all([import('../demo/story'), loadExplore()]).then(([m]) => m.openStory()).then((s) => !gone && setStory(s))
+    void Promise.all([import('../demo/story'), loadExplore()]).then(([m]) => m.openStory(now)).then((s) => !gone && setStory(s))
     return () => {
       gone = true
     }
+  }, [now])
+  useEffect(() => {
+    const away = (e: PointerEvent) => !demo.current?.contains(e.target as Node) && setHeld(false)
+    addEventListener('pointerdown', away)
+    return () => removeEventListener('pointerdown', away)
   }, [])
-  const show = (s: Partial<ExploreState>) => {
-    setView((v) => ({ turn: v.turn + 1, search: write(s) }))
+  const reach = () => {
     demo.current?.scrollIntoView({ block: 'start' })
     demo.current?.focus({ preventScroll: true })
+  }
+  const show = (s: Partial<ExploreState>) => {
+    setView((v) => ({ turn: v.turn + 1, search: write(s) }))
+    reach()
   }
   const start = view.turn ? view.search : write({ q: "['shop']", live: !still })
   return (
     <>
       <SiteHead />
       <main id="main" tabIndex={-1} className="landing">
-        <div className="opening">
-          <div>
-            <h1>Logs for you and your agents.</h1>
-            <p>Send JSON from any language. Read it in the browser as it arrives. Let Claude, Codex or Cursor search the same logs over MCP and tell you what broke.</p>
-            <div className="actions">
-              <A className="btn primary" href="/signup">Create an account</A>
-              <A className="btn" href="/docs/self-hosting">Run it yourself</A>
-            </div>
-          </div>
-          <Loupe mood="idle" size={148} />
-        </div>
+        <Opening facts={facts} live={live} onLost={lost} onTry={reach} />
 
-        <section className="demo" aria-label="Lens with sample logs" ref={demo} tabIndex={-1}>
+        <section className={held ? 'demo held' : 'demo'} aria-labelledby="demo-title" ref={demo} tabIndex={-1} onPointerDown={() => setHeld(true)} onKeyDown={() => setHeld(true)}>
+          <div className="demo-head">
+            <h2 className="loud" id="demo-title">Now you look.</h2>
+            <p>This is Lens itself, running on the same logs inside your browser. Click a value to filter by it, drag over the bars to zoom, or open a red line.</p>
+          </div>
           <div className="demo-frame">
             {story && <Suspense><Explore key={view.turn} source={story.source} memory={start} /></Suspense>}
           </div>
-          <p className="demo-note">This is Lens itself, running on the sample logs of a small shop inside your browser. Checkouts started to fail 24 minutes ago. Click a value to filter by it, drag over the bars to zoom, or open a red line.</p>
         </section>
 
         <Chapter title="Your agent sees the same logs" aside={<>Lens is an MCP server. <A href="/docs/agents">Connect an agent</A></>}>
           {story ? <Transcript story={story} onShow={show} /> : <p className="dim">Loading the sample logs</p>}
         </Chapter>
+
+        <Squeeze />
 
         <Chapter title="Sending logs" aside={<>Also Rust, Swift, Ruby, Java, PHP, .NET, Elixir and Vector. <A href="/docs/sdks">All SDKs</A></>}>
           <Send />
@@ -65,12 +78,14 @@ export default function Landing() {
         <Chapter title="What it costs">
           <table className="ledger">
             <tbody>
-              <tr><th scope="row">On lens.yves.computer</th><td>Free. 5 GB of logs per month before compression, kept for up to 30 days, in up to 20 datasets.</td></tr>
+              <tr><th scope="row">On lens.yves.computer</th><td>Free, and invite only for now. 5 GB of logs per month before compression, kept for up to 30 days, in up to 20 datasets. With an invite you can <A href="/signup">create an account</A>.</td></tr>
               <tr><th scope="row">Past 5 GB</th><td>New events are refused until the first of the next month. Searching keeps working. You cannot get a bill, because there is no paid plan.</td></tr>
               <tr><th scope="row">On your own server</th><td>Whatever the server costs. Lens is one process that writes to one directory. 2 cores and 4 GB of memory are enough to start. There is no database, queue or bucket to run next to it, and you set the limits.</td></tr>
             </tbody>
           </table>
         </Chapter>
+
+        <Cipher text={facts.text} live={live} />
 
         <Chapter title="How your logs are encrypted" aside={<A href="/docs/security">All of it, with the limits</A>}>
           <table className="ledger">
@@ -92,9 +107,10 @@ export default function Landing() {
         </Chapter>
 
         <div className="closing">
-          <h2>The first log takes about a minute.</h2>
+          <h2 className="loud">The first log takes about a minute.</h2>
+          <Loupe mood="happy" size={220} />
           <div className="actions">
-            <A className="btn primary" href="/signup">Create an account</A>
+            <A className="btn primary" href="/docs/self-hosting">Run it yourself</A>
             <A className="btn" href="/docs/quickstart">Read the quickstart</A>
           </div>
         </div>

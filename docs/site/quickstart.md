@@ -8,7 +8,7 @@ Lens stores structured logs, lets you search them, and gives your coding agent t
 
 ## 1. Get a token
 
-Create an account at [lens.yves.computer](https://lens.yves.computer/signup), then open **Settings, API tokens** and create a token with the scopes `ingest` and `query`. It starts with `lens_` and is shown once.
+Create an account at [lens.yves.computer](https://lens.yves.computer/signup) (invite only for now) or [run your own server](/docs/self-hosting), then open **Settings, API tokens** and create a token with the scopes `ingest` and `query`. It starts with `lens_` and is shown once.
 
 ```sh
 export LENS_TOKEN=lens_...

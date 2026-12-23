@@ -21,6 +21,9 @@ The web app has its own animated copies in `web/src/brand`. Favicons, PWA icons 
 - The glass and the closed eye are holes. Let the background show through, do not fill them.
 - Keep a quarter of the height free around the logo and the mark.
 - Do not mirror, rotate or stretch. Loupe looks left, towards the text it stands next to, so place it on the right of text.
+- On the landing page Loupe turns into the glass under the pointer and back: eye and feet go, body and handle stay. The
+  only colour there is red, for the full stop of the headline and the failures inside it. The drawing is in
+  `web/src/pages/landing/shader.ts` and uses the geometry of `build.py`, so change both.
 - The wordmark is lowercase `lens`. In sentences write Lens.
 - One Loupe per screen. Pick the mood by what happened:
 
