@@ -94,7 +94,7 @@ Computes [aggregates](#aggregates) per group. Without `by` there is one group.
 | extend error_rate = round(100.0 * errors / total, 1)
 ```
 
-Columns without a name are called after the function and the field: `count_`, `avg_duration_ms`, `percentile_duration_ms_95`. Lists are `set_service` and `list_service`, and `take_any(message)` keeps the name `message`. You can calculate with aggregates: `summarize percent = 100.0 * countif(level == "error") / count()`. `summarize by service` lists the groups alone.
+Columns without a name are called after the function and the field: `count_`, `avg_duration_ms`, `percentile_duration_ms_95`. Lists are `set_service` and `list_service`, and `take_any(message)` keeps the name `message`. A calculated column without a name, like `tostring(error.message)`, is called `Column`, so give it one: `by reason = tostring(error.message)`. You can calculate with aggregates: `summarize percent = 100.0 * countif(level == "error") / count()`. `summarize by service` lists the groups alone.
 
 Rows come sorted by time when you group by time, otherwise by the first result, largest first.
 

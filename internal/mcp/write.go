@@ -16,7 +16,7 @@ import (
 func (s *server) writeTools(srv *mcp.Server) {
 	monitorExamples := map[string][]any{
 		"query":  {`['web'] | where service == "checkout" and level == "error" | count`, `['web'] | summarize percentile(duration_ms, 95)`},
-		"window": {"5m", "1h"}, "interval": {"1m", "5m"}, "threshold": {10}, "emails": {[]any{"oncall@example.com"}}, "webhook": {"https://hooks.example.com/lens"},
+		"window": {"5m", "1h"}, "interval": {"1m", "5m"}, "threshold": {10}, "emails": {[]any{"me"}}, "webhook": {"https://hooks.example.com/lens"},
 	}
 	add(srv, tool[createMonitorIn, MonitorResult]{
 		name: "create_monitor", title: "Create a monitor", annotations: writes(false, false), run: s.createMonitor, examples: monitorExamples,
@@ -89,6 +89,9 @@ func (m MonitorInfo) line() string {
 		state += ", since " + m.Since
 	}
 	s := fmt.Sprintf("%s (%s): %s. Fires when %s over %s, checked every %s. Query: %s", m.Name, m.ID, state, m.Condition, m.Window, m.Interval, m.Query)
+	if len(m.Emails) == 0 && m.Webhook == "" {
+		s += " Tells nobody."
+	}
 	if m.LastError != "" {
 		s += " Last error: " + m.LastError
 	}
@@ -132,7 +135,7 @@ type createMonitorIn struct {
 	Threshold float64  `json:"threshold" jsonschema:"fires when value op threshold"`
 	Window    string   `json:"window,omitempty" jsonschema:"how far each check looks back, default 5m"`
 	Interval  string   `json:"interval,omitempty" jsonschema:"time between checks, default 1m, at least 1m"`
-	Emails    []string `json:"emails,omitempty" jsonschema:"verified addresses of organisation members"`
+	Emails    []string `json:"emails,omitempty" jsonschema:"verified addresses of organisation members, or me for the person you work for"`
 	Webhook   string   `json:"webhook,omitempty" jsonschema:"https URL that receives a signed POST"`
 	Repeat    bool     `json:"repeat,omitempty" jsonschema:"notify again every 24 h while it keeps firing"`
 }

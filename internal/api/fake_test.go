@@ -148,6 +148,13 @@ func (f *fakeIdentity) Audit(_ context.Context, p *core.Principal, _ *http.Reque
 	f.audits = append(f.audits, action+" "+target)
 }
 func (f *fakeIdentity) SendMail(context.Context, core.Mail) error { return nil }
+func (f *fakeIdentity) MemberEmail(_ context.Context, _, userID string) (string, error) {
+	if userID == "" {
+		return "", nil
+	}
+	return "ada@example.com", nil
+}
+
 func (f *fakeIdentity) OrgEmails(context.Context, string) ([]string, error) {
 	return []string{"ada@example.com"}, nil
 }

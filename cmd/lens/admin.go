@@ -22,7 +22,7 @@ func (f *monitorFlags) flags(fs *flag.FlagSet) {
 	fs.StringVar(&f.when, "when", "> 0", "`condition` that fires, like '> 10' or '== 0', for create")
 	fs.StringVar(&f.window, "window", "5m", "`time` each check looks back, for create")
 	fs.StringVar(&f.interval, "interval", "1m", "`time` between checks, for create")
-	fs.StringVar(&f.email, "email", "", "comma separated member `addresses` to notify, for create")
+	fs.StringVar(&f.email, "email", "", "comma separated member `addresses` to notify, or me, for create")
 	fs.StringVar(&f.webhook, "webhook", "", "https `address` to notify, for create")
 	fs.BoolVar(&f.repeat, "repeat", false, "notify again every 24 h while it keeps firing, for create")
 }

@@ -64,6 +64,36 @@ export const GET = withLens(async (request, { params }: { params: Promise<{ id: 
 
 On Vercel, events are sent after the response through `waitUntil`.
 
+## Express and node:http
+
+One event per request, written when the response is done:
+
+```js
+// lens.js
+import { configure, lens } from '@yvescomputer/lens'
+
+configure({ service: 'api', fields: { version: process.env.GIT_SHA } }) // on every event
+
+export function logRequests(req, res, next) {
+  const start = performance.now()
+  req.log = {} // handlers add what they know: req.log.order_id = order.id
+  res.once('close', () => {
+    const level = res.statusCode >= 500 ? 'error' : 'info'
+    lens[level]('request finished', {
+      method: req.method,
+      route: req.route?.path,
+      path: req.originalUrl?.split('?')[0] ?? req.url.split('?')[0],
+      http_status: res.statusCode,
+      duration_ms: Math.round(performance.now() - start),
+      ...req.log,
+    })
+  })
+  next?.()
+}
+```
+
+In Express, put `app.use(logRequests)` before the routes, and `req.log.error = error` in the error handler. With `node:http`, call `logRequests(req, res)` first in the handler and set `req.log.route` yourself. Query strings are left out, because they often hold secrets. Plain Node reads a `.env` file only with `node --env-file=.env`.
+
 ## Browser
 
 Send browser events to a route of your own app, so that no token is public:
@@ -164,7 +194,7 @@ const cart = await lens.span('load cart', { user_id }, async (span) => {
 })
 ```
 
-A span is one event with `kind: "span"`, `duration_ms`, `status` and trace ids. Logs inside it carry the same ids. A thrown error is recorded and passed on. In browsers and Convex, use `with` instead of `withContext`.
+A span is one event with `kind: "span"`, `duration_ms`, `status` and trace ids. Logs inside it carry the same ids. A thrown error is recorded and passed on. `status` is `ok` or `error` and belongs to the span, so call the one of a response `http_status`, and set `status: 'error'` for a failure that did not throw. In browsers and Convex, use `with` instead of `withContext`.
 
 ## Existing loggers
 

@@ -30,7 +30,7 @@ If you group with `by`, add `| sort by ... | take 1` so that the last row is the
 | window | 1m to 30d, how far each check looks back | 5m |
 | interval | 1m to 1d, time between checks | 1m |
 | op | `>` `>=` `<` `<=` `==` | `>` |
-| emails | up to 10 addresses, only verified members of the organisation | none |
+| emails | up to 10 addresses, only verified members of the organisation. `me` stands for the person behind the token | none |
 | webhook | one public `https` address | none |
 | repeat | notify again every 24 hours while it keeps firing | off |
 

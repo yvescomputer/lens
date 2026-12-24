@@ -8,7 +8,7 @@ All write tools require the `manage` scope (monitors also need `query`) and must
 
 | Tool | Required args | Optional args |
 |---|---|---|
-| `create_monitor` | `name`, `query`, `threshold` | `op` (default `>`), `window` (default `5m`), `interval` (default `1m`), `emails` (`string[]`), `webhook` (`https://...`), `repeat` (`bool`) |
+| `create_monitor` | `name`, `query`, `threshold` | `op` (default `>`), `window` (default `5m`), `interval` (default `1m`), `emails` (`string[]`, `me` is the person you work for), `webhook` (`https://...`), `repeat` (`bool`) |
 | `update_monitor` | `id` | `name`, `query`, `op`, `threshold`, `window`, `interval`, `emails`, `webhook`, `enabled` (`false` pauses) |
 | `delete_monitor` | `id`, `name` (exact match check) | none |
 | `create_dashboard` | `name`, `panels` (`[{title, query, viz, w?, h?}]`) | `range` (default `1h`) |

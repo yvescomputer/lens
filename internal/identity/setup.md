@@ -28,8 +28,8 @@ Pick a short name for the app in lower case (a-z, 0-9, - and _). It becomes the 
 
 ```sh
 grep -qs '^\.lens\.env$' "$(git rev-parse --git-path info/exclude 2>/dev/null)" || echo '.lens.env' >> "$(git rev-parse --git-path info/exclude 2>/dev/null || echo /dev/null)"
-umask 077 && curl -fsS {{ORIGIN}}/v1/setups/claim -H 'Content-Type: application/json' -o .lens.env \
-  -d '{"code":"{{CODE}}","app":"my-app","agent":"Claude Code"}' && echo connected
+(umask 077 && curl -fsS {{ORIGIN}}/v1/setups/claim -H 'Content-Type: application/json' -o .lens.env \
+  -d '{"code":"{{CODE}}","app":"my-app","agent":"Claude Code"}') && echo connected
 ```
 
 `.lens.env` now holds these variables, and git ignores it:
@@ -70,14 +70,14 @@ Read the page for the language and follow it:
 | Logs to files or a log collector | {{ORIGIN}}/docs/vector.md |
 | Anything else | {{ORIGIN}}/docs/http.md |
 
-Copy `LENS_TOKEN`, `LENS_DATASET` and `LENS_URL` to where the project keeps its secrets for local work, for example `.env.local`, without printing them. Check that git ignores that file. If the project has an example file such as `.env.example`, add the names there without values.
+Copy `LENS_TOKEN`, `LENS_DATASET` and `LENS_URL` to where the project keeps its secrets for local work, for example `.env` or `.env.local`, without printing them. Check that git ignores that file and that the start command loads it: plain Node only does with `node --env-file=.env`. Set `LENS_SERVICE` there too when several services send to this dataset. If the project has an example file such as `.env.example`, add the names there without values.
 
 What to log, so that questions can be answered later:
 
-- One event per request or job, written when it ends, with everything known by then: route, status, `duration_ms`, the id of the user or the order, what was called and how long that took.
+- One event per request or job, written when it ends, with everything known by then: `method`, `route`, `http_status`, `duration_ms`, the id of the user or the order, what was called and how long that took.
 - A constant message, such as `request finished`. What varies goes into fields.
 - Errors with the error object, so type and stack arrive too.
-- The version or commit that is running, so a bad deploy can be found.
+- The version or commit that is running, as the field `version` on every event, so a bad deploy can be found. The SDKs take fields for every event when you configure them.
 - No passwords, tokens, card numbers or personal data that nobody needs.
 
 Report the step `install` with the files you changed.
@@ -93,10 +93,12 @@ JSON
 ```
 
 Nothing there? The app may not have stopped or flushed yet, the variables may be missing in its environment, or `LENS_URL` may be wrong. Fix the cause before you go on. Report the step `event`.
+
+Fields that Lens does not know come back inside `attrs`. In queries you write them without it: `duration_ms`, not `attrs.duration_ms`.
 {{WATCH}}
 ## {{MCP}}. Connect yourself
 
-With this, you can answer questions about the logs in later sessions, without `.lens.env`. Run the line for the agent that you are:
+With this, you can answer questions about the logs in later sessions, without `.lens.env`. It changes your own settings and not the project, so ask the person first. Then run the line for the agent that you are:
 
 | Agent | Command |
 |---|---|
@@ -113,12 +115,13 @@ There are also five skills that teach you to add logging, investigate, watch and
 Think of three questions that this person will want to ask about this app, and write each one as an LQL query over the fields that really arrive ({{ORIGIN}}/docs/query-language.md). Run each query first. Then send them, and they appear on the page as buttons:
 
 ```sh
-. ./.lens.env && curl -fsS "$LENS_URL/v1/setups/steps" -H "Authorization: Bearer $LENS_AGENT_TOKEN" -H 'Content-Type: application/json' --data-binary @- <<'JSON'
+. ./.lens.env && curl -fsS "$LENS_URL/v1/setups/steps" -H "Authorization: Bearer $LENS_AGENT_TOKEN" -H 'Content-Type: application/json' --data-binary @- <<'JSON' && rm .lens.env
 {"step":"done","note":"Every request to the shop is logged now","questions":[
   {"ask":"Which routes are slowest?","query":"['my-app'] | where isnotnull(duration_ms) | summarize p95 = percentile(duration_ms, 95) by route | sort by p95 desc"}
 ]}
 JSON
-rm .lens.env
 ```
+
+This deletes `.lens.env` when the report has arrived.
 
 Then tell the person in a few sentences: what is logged now, which files changed, which variables production needs (`LENS_TOKEN`, `LENS_DATASET`{{URL_VAR}}) and that they are in the local env file, and the three questions.

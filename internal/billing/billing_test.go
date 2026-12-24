@@ -196,6 +196,7 @@ func (f *fakeIdentity) SendMail(_ context.Context, m core.Mail) error {
 	f.mails = append(f.mails, m)
 	return nil
 }
+func (*fakeIdentity) MemberEmail(context.Context, string, string) (string, error) { return "", nil }
 func (*fakeIdentity) OrgEmails(context.Context, string) ([]string, error) {
 	return []string{"ada@example.com"}, nil
 }

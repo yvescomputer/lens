@@ -232,6 +232,8 @@ type Identity interface {
 	SendMail(ctx context.Context, m Mail) error
 	// OrgEmails returns verified addresses of the org's members, for monitor notifications.
 	OrgEmails(ctx context.Context, orgID string) ([]string, error)
+	// MemberEmail returns the address of one member, or "" when there is no such member.
+	MemberEmail(ctx context.Context, orgID, userID string) (string, error)
 }
 
 type Mail struct {

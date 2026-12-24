@@ -484,6 +484,15 @@ func TestDashboards(t *testing.T) {
 	h.must(200, "owner", "PATCH", path, `{"name":"Old","panels":[{"id":"p","title":"Errors","query":"['web'] | count","viz":"stat","w":3,"h":3}]}`)
 }
 
+func TestMonitorMailsMe(t *testing.T) {
+	h := newHarness(t, nil)
+	h.must(201, "owner", "POST", "/v1/datasets", `{"name":"web"}`)
+	m := h.must(201, "owner", "POST", "/v1/monitors", `{"name":"m","query":"['web']","threshold":1,"notify":{"emails":["me"]}}`)
+	if got := fmt.Sprint(m["notify"]); !strings.Contains(got, "[ada@example.com]") {
+		t.Error(got)
+	}
+}
+
 func TestMonitorSecretsNeedManage(t *testing.T) {
 	h := newHarness(t, nil)
 	h.must(201, "owner", "POST", "/v1/datasets", `{"name":"web"}`)

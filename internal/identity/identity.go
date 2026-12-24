@@ -305,6 +305,12 @@ func (s *Service) OrgEmails(ctx context.Context, orgID string) ([]string, error)
 	return s.strings(ctx, `SELECT u.email FROM members m JOIN users u ON u.id=m.user_id WHERE m.org_id=? ORDER BY u.email`, orgID)
 }
 
+// MemberEmail returns the address of one member, or "" when there is no such member.
+func (s *Service) MemberEmail(ctx context.Context, orgID, userID string) (string, error) {
+	list, err := s.strings(ctx, `SELECT u.email FROM members m JOIN users u ON u.id=m.user_id WHERE m.org_id=? AND m.user_id=?`, orgID, userID)
+	return strings.Join(list, ""), err
+}
+
 func (s *Service) strings(ctx context.Context, query string, args ...any) ([]string, error) {
 	return collect(ctx, s.db, func(rows *sql.Rows, v *string) error { return rows.Scan(v) }, query, args...)
 }

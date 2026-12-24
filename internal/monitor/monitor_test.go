@@ -65,6 +65,9 @@ func (f *fakeIdentity) SendMail(_ context.Context, m core.Mail) error {
 	return f.err
 }
 func (f *fakeIdentity) OrgEmails(context.Context, string) ([]string, error) { return f.members, nil }
+func (f *fakeIdentity) MemberEmail(context.Context, string, string) (string, error) {
+	return "", nil
+}
 
 type sealer struct{}
 

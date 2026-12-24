@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/yvescomputer/lens/internal/core"
+	"github.com/yvescomputer/lens/internal/monitor"
 )
 
 // show hides what a caller without the manage scope should not learn: the signing secret, and
@@ -70,12 +72,37 @@ func (a *API) GetMonitor(ctx context.Context, p *core.Principal, id string) (*Mo
 	return &shown, nil
 }
 
+// nameMe replaces the address "me" with the one of the person behind the request, so that an agent
+// can set up a mail without asking for the address.
+func (a *API) nameMe(ctx context.Context, p *core.Principal, n *monitor.Notify) error {
+	if n == nil {
+		return nil
+	}
+	for i, e := range n.Emails {
+		if !strings.EqualFold(strings.TrimSpace(e), "me") {
+			continue
+		}
+		email, err := a.identity.MemberEmail(ctx, p.OrgID, p.UserID)
+		if err != nil {
+			return err
+		}
+		if email == "" {
+			return core.Errorf(400, "invalid_emails", "This token belongs to nobody, so \"me\" has no address.", "Send the address of a member of the organisation.")
+		}
+		n.Emails[i] = email
+	}
+	return nil
+}
+
 func (a *API) CreateMonitor(ctx context.Context, p *core.Principal, r *http.Request, in MonitorInput) (*Monitor, error) {
 	if err := needMonitorEdit(p); err != nil {
 		return nil, err
 	}
 	dataset, err := a.checkQuery(ctx, p, in.Query)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.nameMe(ctx, p, &in.Notify); err != nil {
 		return nil, err
 	}
 	m, err := a.monitors.Create(ctx, p.OrgID, dataset, in)
@@ -99,6 +126,9 @@ func (a *API) UpdateMonitor(ctx context.Context, p *core.Principal, r *http.Requ
 		if dataset, err = a.checkQuery(ctx, p, *in.Query); err != nil {
 			return nil, err
 		}
+	}
+	if err := a.nameMe(ctx, p, in.Notify); err != nil {
+		return nil, err
 	}
 	m, err := a.monitors.Update(ctx, p.OrgID, id, dataset, in)
 	if err != nil {
