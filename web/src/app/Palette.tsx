@@ -28,6 +28,7 @@ export default function Palette({ onClose, onHelp }: { onClose: () => void; onHe
   const monitors = useLoad('monitors', (s) => api.monitors(s))
 
   const all = useMemo<Command[]>(() => [
+    go('Page', 'Now', '/app/now'),
     go('Page', 'Explore', '/app/explore'),
     go('Page', 'Dashboards', '/app/dashboards'),
     go('Page', 'Monitors', '/app/monitors'),

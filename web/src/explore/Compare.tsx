@@ -52,23 +52,7 @@ export function Compare({ source, q, range, turn, base, onBase, onPick }: Props)
       {data && !data.baseline_matched && <p>There are no events in the earlier window, so there is nothing to compare with.</p>}
       {data && data.baseline_matched > 0 && !differences.length && !fresh.length && <p>Nothing stands out. Both windows have the same mix of values.</p>}
       {data && data.baseline_matched > 0 && differences.length > 0 && (
-        <table className="differences">
-          <thead><tr><th scope="col">Value</th><th scope="col">Share of events, now and before</th><th scope="col">Change</th></tr></thead>
-          <tbody>
-            {differences.map((d) => (
-              <tr key={`${d.field}\0${d.value}`}>
-                <td><span className="field-name">{d.field}</span> <Value field={d.field} value={d.value} /></td>
-                <td>
-                  <div className="shares">
-                    <span>{percent(d.share)}</span><i style={{ width: `${d.share * 100}%` }} />
-                    <span className="was">{percent(d.baseline_share)}</span><i className="was" style={{ width: `${d.baseline_share * 100}%` }} />
-                  </div>
-                </td>
-                <td className={`kind ${d.kind}`}>{KINDS[d.kind]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Differences list={differences} />
       )}
       {data && data.baseline_matched > 0 && fresh.length > 0 && (
         <>
@@ -79,5 +63,27 @@ export function Compare({ source, q, range, turn, base, onBase, onPick }: Props)
         </>
       )}
     </div>
+  )
+}
+
+export function Differences({ list }: { list: Difference[] }) {
+  return (
+    <table className="differences">
+      <thead><tr><th scope="col">Value</th><th scope="col">Share of events, now and before</th><th scope="col">Change</th></tr></thead>
+      <tbody>
+        {list.map((d) => (
+          <tr key={`${d.field}\0${d.value}`}>
+            <td><span className="field-name">{d.field}</span> <Value field={d.field} value={d.value} /></td>
+            <td>
+              <div className="shares">
+                <span>{percent(d.share)}</span><i style={{ width: `${d.share * 100}%` }} />
+                <span className="was">{percent(d.baseline_share)}</span><i className="was" style={{ width: `${d.baseline_share * 100}%` }} />
+              </div>
+            </td>
+            <td className={`kind ${d.kind}`}>{KINDS[d.kind]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }

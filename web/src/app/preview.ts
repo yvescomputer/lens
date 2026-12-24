@@ -1,7 +1,7 @@
 // What a monitor would have seen: its value for each window of the past day.
 import type { CompareOp, LogSource } from '../api'
 import { statOf, timeModel, type TimeModel } from '../charts/model'
-import { duration } from '../lib/time'
+import { duration, span } from '../lib/time'
 import { append, stages } from '../lql/edit'
 
 export const breached = (v: number | null, op: CompareOp, threshold: number): boolean =>
@@ -22,6 +22,10 @@ export function bucketed(q: string, window: string): string | undefined {
   if (last.op === 'count') return `${q.slice(0, last.start)}summarize value = count() ${by}`
   if (['source', 'where', 'filter', 'search', 'extend', 'parse'].includes(last.op)) return append(q, `summarize value = count() ${by}`)
 }
+
+/** A duration stays one after these, while the number of durations would not. */
+const MILLIS = /\b(percentile|avg|min|max|median)\(\s*[\w.]*_ms\b/
+export const measures = (query: string) => (MILLIS.test(query) && !/\bcount(if)?\(/.test(query) ? span : undefined)
 
 export interface Preview {
   model: TimeModel

@@ -3,20 +3,21 @@ import { api, type Dataset } from '../api'
 import { Mark } from '../brand'
 import { useInterval, useKeys, useLoad } from '../lib/hooks'
 import { A, navigate, usePath } from '../router'
-import { Dialog, MenuItem, Popover } from '../ui'
+import { Dialog, MenuItem, Popover, Problem } from '../ui'
 import { ThemePicker } from '../ui/ThemePicker'
 import AppExplore from './AppExplore'
 import { SessionGate, useSession } from './session'
 import './app.css'
 
 const Dashboards = lazy(() => import('./Dashboards'))
+const Now = lazy(() => import('./Now'))
 const Monitors = lazy(() => import('./Monitors'))
 const Datasets = lazy(() => import('./Datasets'))
 const Connect = lazy(() => import('./Connect'))
 const Settings = lazy(() => import('./Settings'))
 const Palette = lazy(() => import('./Palette'))
 
-const NAV = [['explore', 'Explore'], ['dashboards', 'Dashboards'], ['monitors', 'Monitors'], ['datasets', 'Datasets'], ['connect', 'Connect']] as const
+const NAV = [['now', 'Now'], ['explore', 'Explore'], ['dashboards', 'Dashboards'], ['monitors', 'Monitors'], ['datasets', 'Datasets'], ['connect', 'Connect']] as const
 
 export default function App({ path }: { path: string }) {
   return (
@@ -44,7 +45,7 @@ function Shell({ path }: { path: string }) {
   const nav = (className: string) => (
     <nav className={className} aria-label="Main">
       {NAV.map(([key, name]) => (
-        <A key={key} href={`/app/${key}`} aria-current={page === key || (key === 'explore' && !page) ? 'page' : undefined}>
+        <A key={key} href={`/app/${key}`} aria-current={page === key || (key === 'now' && !page) ? 'page' : undefined}>
           {name}
           {key === 'monitors' && firing > 0 && <span className="nav-count" title={`${firing} firing`}>{firing}<span className="sr"> firing</span></span>}
         </A>
@@ -55,14 +56,14 @@ function Shell({ path }: { path: string }) {
     <div className="app">
       <a className="btn skip" href="#main">Skip to content</a>
       <header className="app-bar">
-        <A href="/app/explore" className="app-mark" aria-label="Lens"><Mark size={24} /></A>
+        <A href="/app/now" className="app-mark" aria-label="Lens"><Mark size={24} /></A>
         {nav('app-nav')}
         <button type="button" className="btn small quiet palette-button" onClick={() => setPalette(true)}>
           <span className="wide-only">Go to </span><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} K</kbd>
         </button>
         <Account onHelp={() => setHelp(true)} />
       </header>
-      <main id="main" tabIndex={-1} className={page === 'explore' || !page ? 'app-main full' : 'app-main'}>
+      <main id="main" tabIndex={-1} className={page === 'explore' ? 'app-main full' : 'app-main'}>
         <Suspense fallback={<p className="sr" role="status">Loading</p>}>
           <Page page={page} id={decodeURIComponent(id)} more={more} />
         </Suspense>
@@ -76,7 +77,7 @@ function Shell({ path }: { path: string }) {
 
 function Page({ page, id, more }: { page: string; id: string; more: string }) {
   switch (page) {
-    case '': return <Start />
+    case '': case 'now': return <Start />
     case 'explore': return <AppExplore />
     case 'dashboards': return <Dashboards id={id} />
     case 'monitors': return <Monitors id={id} edit={more === 'edit'} />
@@ -89,11 +90,12 @@ function Page({ page, id, more }: { page: string; id: string; more: string }) {
 
 export const hasLogs = (d: Dataset[]) => d.some((x) => (x.stats?.events ?? 0) > 0)
 
-/** A new account goes to the page that gets it to its first log; everyone else to their logs. */
+/** A new account goes to the page that gets it to its first log; everyone else sees how things are. */
 function Start() {
   const { data, error } = useLoad('start', (s) => api.datasets(s))
-  if (error) return <AppExplore />
-  return data ? <Redirect to={hasLogs(data) ? '/app/explore' : '/app/connect'} /> : null
+  if (error) return <div className="page"><Problem error={error} /></div>
+  if (!data) return null
+  return hasLogs(data) ? <Now datasets={data} /> : <Redirect to="/app/connect" />
 }
 
 function Redirect({ to }: { to: string }) {

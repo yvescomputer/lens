@@ -117,7 +117,7 @@ for (const theme of ['light', 'dark'] as const) {
     test.setTimeout(90_000)
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     const q = encodeURIComponent("['shop']\n| where level == \"error\"")
-    for (const path of ['/', '/docs/query-language', '/login', '/signup', '/oauth/consent?request=a', '/device?code=ABCD-EFGH', `/app/explore?q=${q}`, `/app/explore?q=${q}&tab=patterns`, '/app/explore?range=30m&tab=compare', '/app/explore?tab=chart', '/app/dashboards', '/app/monitors', '/app/monitors/new', '/app/datasets/shop', '/app/connect', '/app/connect/app', '/app/connect/agent', '/docs/terms', '/app/settings', '/app/settings/security', '/app/settings/tokens', '/app/settings/members', '/app/settings/plan?choose=pro', '/app/settings/usage', '/app/settings/audit']) {
+    for (const path of ['/', '/docs/query-language', '/login', '/signup', '/oauth/consent?request=a', '/device?code=ABCD-EFGH', `/app/explore?q=${q}`, `/app/explore?q=${q}&tab=patterns`, '/app/explore?range=30m&tab=compare', '/app/explore?tab=chart', '/app/now', '/app/dashboards', '/app/dashboards/dash_1', '/app/monitors', '/app/monitors/mon_1', '/app/monitors/new', '/app/datasets/shop', '/app/connect', '/app/connect/app', '/app/connect/agent', '/docs/terms', '/app/settings', '/app/settings/security', '/app/settings/tokens', '/app/settings/members', '/app/settings/plan?choose=pro', '/app/settings/usage', '/app/settings/audit']) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
       expect.soft(await lowContrast(page), path).toEqual([])

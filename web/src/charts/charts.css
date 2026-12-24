@@ -243,3 +243,34 @@
 :is(.chart-pane, .panel-body, .preview-box) .notice {
   margin-bottom: 12px;
 }
+.stat .mini {
+  width: 100%;
+  height: 64px;
+}
+.stat-label span {
+  display: block;
+  color: var(--ink-2);
+}
+.mini {
+  display: block;
+  width: 160px;
+  height: 34px;
+  overflow: visible;
+}
+.mini-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mini-line.hot {
+  stroke: var(--error);
+  stroke-width: 2;
+}
+.mini-limit {
+  fill: none;
+  stroke: var(--edge);
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}

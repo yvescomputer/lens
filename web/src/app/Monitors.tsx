@@ -8,9 +8,11 @@ import { exploreLink, read } from '../explore/state'
 import { full, number, plural } from '../lib/format'
 import { useAction, useInterval, useLoad, useTitle } from '../lib/hooks'
 import { ago, duration, stamp } from '../lib/time'
-import { source as datasetOf, sourceText } from '../lql/edit'
+import { eventsOf, source as datasetOf, sourceText } from '../lql/edit'
 import { A, navigate, useSearch } from '../router'
-import { Code, Confirm, Dialog, Field, MenuItem, Popover, Problem, Select, toast, Warnings } from '../ui'
+import { Code, Confirm, copy, Dialog, Field, MenuItem, Popover, Problem, Select, toast, Warnings } from '../ui'
+import { monitorPrompt } from './ask'
+import { byUrgency, MonitorRow, opWord, OPS, State, STATES } from './MonitorRow'
 import { alerts, preview } from './preview'
 import { useSession } from './session'
 import './monitors.css'
@@ -21,22 +23,12 @@ export default function Monitors({ id, edit }: { id: string; edit: boolean }) {
   return <List />
 }
 
-const OPS: [CompareOp, string][] = [['>', 'above'], ['>=', 'at or above'], ['<', 'below'], ['<=', 'at or below'], ['==', 'exactly']]
-const opWord = (op: CompareOp) => OPS.find(([o]) => o === op)![1]
-const STATES: Record<Monitor['state'], string> = { firing: 'Firing', ok: 'OK', error: 'Check failed', pending: 'Not checked yet' }
-
-function State({ m }: { m: Monitor }) {
-  if (!m.enabled) return <span className="state off">Paused</span>
-  return <span className={`state ${m.state}`}>{STATES[m.state]}</span>
-}
-
 function List() {
   useTitle('Monitors')
   const { manages } = useSession()
   const list = useLoad('monitors', (s) => api.monitors(s))
   useInterval(list.reload, 30_000)
-  const order = { firing: 0, error: 1, pending: 2, ok: 3 }
-  const sorted = [...(list.data ?? [])].sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name))
+  const sorted = byUrgency(list.data ?? [])
   return (
     <div className="page">
       <div className="page-head">
@@ -46,16 +38,7 @@ function List() {
       <Problem error={list.error} />
       {sorted.length > 0 && (
         <ul className="rows monitor-rows">
-          {sorted.map((m) => (
-            <li key={m.id}>
-              <A href={`/app/monitors/${m.id}`}>
-                <State m={m} />
-                <b>{m.name}</b>
-                <span className="dim">{opWord(m.op)} {full(m.threshold)} in {m.window}</span>
-                <span className="right">{m.last_value === null ? '' : number(m.last_value)} <span className="dim">{m.last_checked_at ? ago(m.last_checked_at) : ''}</span></span>
-              </A>
-            </li>
-          ))}
+          {sorted.map((m, i) => <MonitorRow key={m.id} m={m} curve={i < 24} />)}
         </ul>
       )}
       {list.data?.length === 0 && (
@@ -106,16 +89,19 @@ function One({ id, edit }: { id: string; edit: boolean }) {
           <A className="crumb" href="/app/monitors">Monitors</A>
           <h1>{d.name}</h1>
         </div>
-        {manages && (
-          <div className="actions">
-            <A className="btn" href={`/app/monitors/${id}/edit`}>Edit</A>
-            <button type="button" className="btn" disabled={act.busy} onClick={() => act.go('pause')}>{d.enabled ? 'Pause' : 'Resume'}</button>
-            <Popover button="More" align="right">
-              <MenuItem onPick={() => act.go('test')}>Send a test message</MenuItem>
-              <MenuItem onPick={() => setRemoving(true)}>Delete</MenuItem>
-            </Popover>
-          </div>
-        )}
+        <div className="actions">
+          <button type="button" className={d.state === 'firing' ? 'btn primary' : 'btn'} onClick={() => copy(monitorPrompt(d), 'Prompt copied. Paste it to your agent')}>{d.state === 'firing' ? 'Ask your agent why' : 'Ask your agent'}</button>
+          {manages && (
+            <>
+              <A className="btn" href={`/app/monitors/${id}/edit`}>Edit</A>
+              <button type="button" className="btn" disabled={act.busy} onClick={() => act.go('pause')}>{d.enabled ? 'Pause' : 'Resume'}</button>
+              <Popover button="More" align="right">
+                <MenuItem onPick={() => act.go('test')}>Send a test message</MenuItem>
+                <MenuItem onPick={() => setRemoving(true)}>Delete</MenuItem>
+              </Popover>
+            </>
+          )}
+        </div>
       </div>
       {!removing && <Problem error={act.error} />}
       <dl className="facts">
@@ -151,7 +137,7 @@ function One({ id, edit }: { id: string; edit: boolean }) {
           <h2>What happened</h2>
           <table className="table mono">
             <thead><tr><th scope="col">Time</th><th scope="col">Became</th><th scope="col" className="right">Value</th></tr></thead>
-            <tbody>{changes.slice(0, 30).map((c) => <tr key={c.time}><td>{stamp(c.time)}</td><td><span className={`state ${c.state}`}>{STATES[c.state as Monitor['state']] ?? c.state}</span> {c.error && <span className="dim">{c.error}</span>}</td><td className="num">{c.value === null ? '' : number(c.value)}</td></tr>)}</tbody>
+            <tbody>{changes.slice(0, 30).map((c) => <tr key={c.time}><td><A href={exploreLink({ q: eventsOf(d.query), range: { start: new Date(Date.parse(c.time) - duration(d.window)).toISOString(), end: c.time } })} title="Show the logs this check looked at">{stamp(c.time)}</A></td><td><span className={`state ${c.state}`}>{STATES[c.state as Monitor['state']] ?? c.state}</span> {c.error && <span className="dim">{c.error}</span>}</td><td className="num">{c.value === null ? '' : number(c.value)}</td></tr>)}</tbody>
           </table>
         </section>
       )}

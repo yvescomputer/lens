@@ -1,0 +1,139 @@
+.now-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: end;
+  min-height: 150px;
+  padding: 18px 0 26px;
+}
+.now-title {
+  font-size: clamp(34px, 6.4vw, 76px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+.now-title i {
+  font-style: normal;
+}
+.now-title.bad i {
+  color: var(--error);
+}
+.now-line {
+  min-height: 1.5em;
+  margin-top: 16px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+.now-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ink);
+}
+.now-bar .select {
+  width: auto;
+}
+.now-bar .right {
+  margin-left: auto;
+  font: 400 13px/1.4 var(--mono);
+}
+.now .histogram {
+  overflow-x: clip;
+}
+.asks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 1px;
+  background: var(--line);
+  list-style: none;
+}
+.asks li {
+  display: grid;
+  background: var(--paper);
+}
+.asks :is(button, a) {
+  display: grid;
+  align-content: space-between;
+  gap: 22px;
+  min-height: 104px;
+  padding: 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 400 13px/1.4 var(--mono);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.asks b {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.asks span {
+  color: var(--ink-3);
+}
+.asks :is(button, a):hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.asks :is(button, a):hover span {
+  color: inherit;
+}
+.section > p.asks-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.services th[scope='row'] {
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.services td.num {
+  position: relative;
+  white-space: nowrap;
+}
+.services .load {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  height: 2px;
+  background: var(--ink);
+}
+.services .hot {
+  font-weight: 700;
+  color: var(--error);
+}
+.services .gone {
+  color: var(--ink-3);
+}
+@media (max-width: 760px) {
+  .now-head {
+    min-height: 0;
+    padding: 8px 0 18px;
+  }
+  .now-head .loupe,
+  .now-head svg {
+    width: 64px;
+    height: 64px;
+  }
+  .now-line {
+    font-size: 15px;
+  }
+  .services .was {
+    display: none;
+  }
+  .asks {
+    grid-template-columns: 1fr;
+  }
+  .asks :is(button, a) {
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    min-height: 0;
+  }
+}

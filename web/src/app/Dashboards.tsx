@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { api, type Dashboard, type Panel, type Viz } from '../api'
 import { Loupe } from '../brand'
+import { timeModel } from '../charts/model'
+import { orderOf, TimeChart } from '../charts/TimeChart'
 import { TimePicker } from '../explore/TimePicker'
 import { QueryBar } from '../explore/QueryBar'
 import { VIZ } from '../explore/ChartTab'
 import { read, write } from '../explore/state'
 import { plural } from '../lib/format'
 import { useAction, useInterval, useLoad, useMedia, useTitle } from '../lib/hooks'
-import { duration, type Range } from '../lib/time'
+import { duration, toRequest, type Range } from '../lib/time'
 import { source as datasetOf, sourceText } from '../lql/edit'
 import { A, navigate, useSearch } from '../router'
 import { Confirm, Dialog, Field, MenuItem, onSubmit, Popover, Problem, Select } from '../ui'
@@ -32,16 +34,8 @@ function List() {
       </div>
       <Problem error={list.error} />
       {list.data && list.data.length > 0 && (
-        <ul className="rows">
-          {list.data.map((d) => (
-            <li key={d.id}>
-              <A href={`/app/dashboards/${d.id}`}>
-                <b>{d.name}</b>
-                <span className="dim">{[...new Set(d.panels.map((p) => datasetOf(p.query)))].filter(Boolean).join(', ')}</span>
-                <span className="dim right">{plural(d.panels.length, 'panel')}</span>
-              </A>
-            </li>
-          ))}
+        <ul className="boards">
+          {list.data.map((d, i) => <Card key={d.id} d={d} curve={i < 12} />)}
         </ul>
       )}
       {list.data?.length === 0 && (
@@ -54,6 +48,23 @@ function List() {
       )}
       {adding && <New onClose={() => setAdding(false)} />}
     </div>
+  )
+}
+
+/** A dashboard with its first chart drawn small. `curve` is off far down the list, because every curve is a query. */
+function Card({ d, curve }: { d: Dashboard; curve: boolean }) {
+  const chart = d.panels.find((p) => ['bar', 'line', 'area'].includes(p.viz) && /\bbin(_auto)?\s*\(/.test(p.query))
+  const { data } = useLoad(curve && chart ? chart.query + d.range : null, (s) => api.query({ query: chart!.query, ...toRequest({ rel: d.range }), limit: 5000 }, s))
+  const model = data && timeModel(data)
+  const names = [...new Set(d.panels.map((p) => datasetOf(p.query)))].filter(Boolean).join(', ')
+  return (
+    <li>
+      <A href={`/app/dashboards/${d.id}`}>
+        <span className="board-chart" inert>{model && <TimeChart model={{ ...model, series: model.series.sort(orderOf(model.series.map((s) => s.name))).slice(0, 4) }} kind={chart!.viz as 'bar'} height={104} axis={false} label={`${d.name}, ${chart!.title}`} />}</span>
+        <b>{d.name}</b>
+        <span className="dim">{names ? `${names}, ` : ''}{plural(d.panels.length, 'panel')}</span>
+      </A>
+    </li>
   )
 }
 

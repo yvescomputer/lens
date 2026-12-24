@@ -13,7 +13,7 @@ const App = lazy(() => import('./app/App'))
 
 const AUTH = /^\/(login|signup|verify|forgot|reset|oauth\/consent|device|invite)$/
 // Mails, monitors and agents link to these short forms.
-const MOVED = /^\/(settings|dashboards|monitors|datasets|explore|connect)(\/|$)/
+const MOVED = /^\/(now|settings|dashboards|monitors|datasets|explore|connect)(\/|$)/
 
 const LEGAL = /^\/(terms|privacy)\/?$/
 

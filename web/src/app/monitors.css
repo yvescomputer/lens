@@ -39,8 +39,41 @@
   width: 11px;
   height: 11px;
 }
-.rows.monitor-rows a {
-  grid-template-columns: 150px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+.monitor-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) 160px 150px;
+  gap: 4px 24px;
+  align-items: center;
+  padding: 14px 4px;
+  font: 400 13px/1.5 var(--mono);
+}
+.rows .monitor-row a {
+  display: inline;
+  padding: 0;
+}
+.monitor-row a:hover {
+  background: none;
+  text-decoration: underline;
+}
+.monitor-row div > .dim {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.monitor-value {
+  text-align: right;
+}
+.monitor-value > b {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.monitor-value .dim {
+  display: block;
+  font-size: 12px;
+}
+.monitor-row > .btn {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 6px;
 }
 .facts .tells {
   font-size: 14px;
@@ -95,10 +128,21 @@
   margin-top: 6px;
 }
 @media (max-width: 760px) {
-  .rows.monitor-rows a {
-    grid-template-columns: 1fr auto;
+  .monitor-row {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .monitor-rows .state {
+  .monitor-row .state,
+  .monitor-curve {
     grid-column: 1 / -1;
+  }
+  .monitor-curve {
+    order: 1;
+  }
+  .monitor-curve .mini {
+    width: 100%;
+  }
+  .monitor-row > .btn {
+    grid-column: 1 / -1;
+    order: 2;
   }
 }

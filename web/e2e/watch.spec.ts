@@ -41,7 +41,7 @@ test('creates a monitor from a query and shows what it would have done', async (
   await page.getByRole('button', { name: 'Start watching' }).click()
   await expect(page.getByRole('heading', { name: 'Any error' })).toBeVisible()
   await page.goto('/app/monitors')
-  await expect(page.getByRole('link', { name: /Any error/ })).toContainText('above 100,000 in 5m')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Any error' })).toContainText('above 100,000 in 5m')
 })
 
 test('deletes a dataset only after typing its name', async ({ page }) => {
@@ -91,4 +91,20 @@ test('leads back from things that do not exist', async ({ page }) => {
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page.locator('main').getByRole('link', { name })).toBeVisible()
   }
+})
+
+test('the start page says what is wrong and what to ask about it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
+  await page.goto('/app')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alarm: Checkout errors.')
+  await expect(page.getByText(/events in the last hour, \d+ of them errors\. The hour before had/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /failed: payment not confirmed/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /^checkout/ })).toContainText('many more than before')
+
+  await page.getByRole('button', { name: 'Ask your agent why' }).click()
+  await expect(page.getByText('Prompt copied. Paste it to your agent')).toBeVisible()
+  await page.getByRole('tab', { name: 'Day' }).click()
+  await expect(page.getByText(/events in the last day/)).toBeVisible()
+  await page.getByRole('button', { name: 'payments', exact: true }).click()
+  await expect(page).toHaveURL(/explore.*payments.*range=24h/)
 })

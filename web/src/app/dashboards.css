@@ -129,3 +129,31 @@
     grid-template-columns: 1fr;
   }
 }
+.boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 28px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.boards a {
+  display: grid;
+  gap: 4px;
+  padding: 14px 0;
+  border-top: 1px solid var(--ink);
+  font: 400 13px/1.5 var(--mono);
+  text-decoration: none;
+}
+.boards a:hover b {
+  text-decoration: underline;
+}
+.boards b {
+  font-size: 16px;
+}
+.board-chart {
+  height: 104px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  pointer-events: none;
+}

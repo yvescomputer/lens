@@ -122,7 +122,7 @@ test('opens the organisation that an invite or a link is about', async ({ page, 
   await page.goto('/invite?token=lensi_abc')
   await page.getByRole('button', { name: 'Accept invite' }).click()
   await asked
-  await expect(page).toHaveURL(/\/app\/explore/)
+  await expect(page).toHaveURL(/\/app\?org=org_team/)
 
   // A mail about a monitor, opened while the other organisation is the current one.
   await page.evaluate(() => localStorage.setItem('lens.org', 'org_own'))

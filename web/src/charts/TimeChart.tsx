@@ -7,6 +7,12 @@ import './charts.css'
 
 const LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', '(none)']
 
+/** Levels go from the worst up, so errors stand on the axis where bars are easiest to compare. */
+export function orderOf(names: string[]): (a: { name: string }, b: { name: string }) => number {
+  const levels = names.every((n) => LEVELS.includes(n))
+  return (a, b) => (levels ? LEVELS.indexOf(a.name) - LEVELS.indexOf(b.name) : a.name.localeCompare(b.name))
+}
+
 /**
  * The brand is monochrome, so series are told apart by grey step plus dash, and by name.
  * Log levels are the one place where colour carries meaning.
@@ -27,9 +33,11 @@ interface Props {
   label: string
   axis?: boolean
   max?: number
+  /** How values are written, for example as durations. */
+  format?: (n: number) => string
 }
 
-export function TimeChart({ model, kind, height = 220, names = model.series.map((s) => s.name), threshold, onZoom, label, axis = true, max: fixedMax }: Props) {
+export function TimeChart({ model, kind, height = 220, names = model.series.map((s) => s.name), threshold, onZoom, label, axis = true, max: fixedMax, format = number }: Props) {
   const [ref, width] = useSize<HTMLDivElement>()
   const [hover, setHover] = useState<number>()
   const [drag, setDrag] = useState<[number, number]>()
@@ -40,7 +48,7 @@ export function TimeChart({ model, kind, height = 220, names = model.series.map(
   const peak = kind === 'line' ? Math.max(...series.flatMap((s) => s.values.map((v) => v ?? 0))) : Math.max(...totals)
   const max = fixedMax ?? (Math.max(peak, threshold?.value ?? 0) * 1.06 || 1)
   const yTicks = axis ? ticks(max, height > 160 ? 4 : 2) : []
-  const left = axis ? 8 + Math.max(...yTicks.map((t) => number(t).length), 1) * 7 : 0
+  const left = axis ? 8 + Math.max(...yTicks.map((t) => format(t).length), 1) * 7 : 0
   const bottom = axis ? 20 : 0
   const top = 6
   const right = axis ? 6 : 0
@@ -144,7 +152,7 @@ export function TimeChart({ model, kind, height = 220, names = model.series.map(
           {yTicks.map((t) => (
             <g key={t}>
               <line className="grid" x1={left} x2={left + w} y1={y(t)} y2={y(t)} />
-              <text className="tick" x={left - 7} y={y(t) + 4} textAnchor="end">{number(t)}</text>
+              <text className="tick" x={left - 7} y={y(t) + 4} textAnchor="end">{format(t)}</text>
             </g>
           ))}
           {zoomBand && <rect className="band" x={x(times[zoomBand[0]]!)} width={x(times[zoomBand[1]]! + step) - x(times[zoomBand[0]]!)} y={top} height={h} />}
@@ -195,12 +203,12 @@ export function TimeChart({ model, kind, height = 220, names = model.series.map(
           {series.filter((s) => series.length < 4 || s.values[shown]).map((s) => (
             <div key={s.name} className="tip-row">
               <i className={`key ${look(names, s.name)}`} />
-              <b>{s.values[shown] === null ? 'no data' : number(s.values[shown]!)}</b>
+              <b>{s.values[shown] === null ? 'no data' : format(s.values[shown]!)}</b>
               <span>{s.name}</span>
             </div>
           ))}
           {kind === 'bar' && series.length > 1 && <div className="tip-row"><i /><b>{count(totals[shown]!)}</b><span>all</span></div>}
-          {threshold && <div className="tip-row"><i /><b>{number(threshold.value)}</b><span>threshold</span></div>}
+          {threshold && <div className="tip-row"><i /><b>{format(threshold.value)}</b><span>threshold</span></div>}
         </div>
       )}
     </div>

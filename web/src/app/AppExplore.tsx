@@ -37,8 +37,11 @@ export default function AppExplore() {
         <div className="nothing">
           <Loupe mood="asleep" size={120} />
           <h1>No logs yet</h1>
-          <p>Send the first one. It takes less than a minute.</p>
-          <A className="btn primary" href="/app/connect">Connect an app</A>
+          <p>Your agent can add logging to your project while you watch, or you send the first log yourself.</p>
+          <div className="actions">
+            <A className="btn primary" href="/app/connect">Let your agent do it</A>
+            <A className="btn" href="/app/connect/app">Do it yourself</A>
+          </div>
         </div>
       }
       tools={(state) => <Tools state={state} />}
