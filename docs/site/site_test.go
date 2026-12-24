@@ -71,7 +71,8 @@ func TestLinks(t *testing.T) {
 		for _, m := range link.FindAllStringSubmatch(body, -1) {
 			target := strings.TrimPrefix(m[1], PublicOrigin)
 			if slug, ok := strings.CutPrefix(target, "/docs/"); ok {
-				if _, ok := Get(strings.TrimSuffix(slug, ".md")); !ok {
+				slug, anchor, inside := strings.Cut(slug, "#")
+				if p, ok := Get(strings.TrimSuffix(slug, ".md")); !ok || inside && !headings(p.Body)[anchor] {
 					t.Errorf("%s links to %s, which does not exist", name, m[1])
 				}
 				continue
@@ -174,14 +175,14 @@ func TestEverySettingIsDocumented(t *testing.T) {
 	page, _ := Get("self-hosting")
 	table := regexp.MustCompile("(?m)^\\| `[^\n]*$").FindAllString(page.Body, -1)
 	inTable, inCode := map[string]bool{}, map[string]bool{}
-	name := regexp.MustCompile(`LENS_[A-Z_]+`)
+	name := regexp.MustCompile(`LENS_[A-Z0-9_]+`)
 	for _, row := range table {
 		first, _, _ := strings.Cut(strings.TrimPrefix(row, "| "), " | ")
 		for _, n := range name.FindAllString(first, -1) {
 			inTable[n] = true
 		}
 	}
-	for _, m := range regexp.MustCompile(`"(LENS_[A-Z_]+)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`"(LENS_[A-Z0-9_]+)"`).FindAllStringSubmatch(string(src), -1) {
 		inCode[m[1]] = true
 		if !inTable[m[1]] {
 			t.Errorf("%s is not in the settings table", m[1])

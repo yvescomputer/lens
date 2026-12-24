@@ -79,7 +79,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now lens-backup.timer
 ```
 
 They are on the same disk as the data. That helps against a mistake and not against a broken disk, so copy them to another
-place too.
+place too. With [object storage](../docs/site/self-hosting.md#object-storage), put `LENS_BACKUP_TO_BUCKET=1` into
+`/etc/lens/backup.env` and each backup goes to the bucket as well.
 
 ## Update
 

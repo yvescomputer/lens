@@ -32,6 +32,7 @@ import (
 	"github.com/yvescomputer/lens/internal/core"
 	"github.com/yvescomputer/lens/internal/httpx"
 	"github.com/yvescomputer/lens/internal/keys"
+	"github.com/yvescomputer/lens/internal/sigv4"
 	"github.com/yvescomputer/lens/internal/store"
 )
 
@@ -68,7 +69,7 @@ type Service struct {
 	proxies   []netip.Prefix
 	unlimited map[string]bool
 	shortKey  []byte
-	aws       awsCredentials
+	aws       sigv4.Credentials
 	transport func(context.Context, core.Mail) error
 	mailWake  chan struct{}
 
@@ -134,14 +135,14 @@ func newService(cfg Config, argon argonParams, run bool) (*Service, error) {
 		s.transport = logMail
 	case "ses":
 		s.transport = s.ses
-		s.aws = awsCredentials{cfg.AWSAccessKeyID, cfg.AWSSecretAccessKey, cfg.AWSSessionToken}
-		if s.aws.accessKey == "" {
-			s.aws = awsCredentials{os.Getenv("AWS_ACCESS_KEY_ID"), os.Getenv("AWS_SECRET_ACCESS_KEY"), os.Getenv("AWS_SESSION_TOKEN")}
+		s.aws = sigv4.Credentials{AccessKey: cfg.AWSAccessKeyID, SecretKey: cfg.AWSSecretAccessKey, SessionToken: cfg.AWSSessionToken}
+		if s.aws.AccessKey == "" {
+			s.aws = sigv4.Credentials{AccessKey: os.Getenv("AWS_ACCESS_KEY_ID"), SecretKey: os.Getenv("AWS_SECRET_ACCESS_KEY"), SessionToken: os.Getenv("AWS_SESSION_TOKEN")}
 		}
 		if _, err := mail.ParseAddress(cfg.MailFrom); err != nil {
 			return nil, fmt.Errorf("identity: mail from %q: %w", cfg.MailFrom, err)
 		}
-		if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(cfg.AWSRegion) || s.aws.accessKey == "" || s.aws.secretKey == "" {
+		if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(cfg.AWSRegion) || s.aws.AccessKey == "" || s.aws.SecretKey == "" {
 			return nil, errors.New("identity: mail mode ses needs AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY")
 		}
 	default:

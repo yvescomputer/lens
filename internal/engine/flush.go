@@ -184,7 +184,7 @@ func (e *Engine) flushLocked(ctx context.Context, d *dataset) error {
 		segs = append(segs, s)
 	}
 	e.hook("segments-written")
-	if err := e.register(ctx, d, segs, nil, &g.lastSeq); err != nil {
+	if err := e.register(ctx, d, change{add: segs, seq: &g.lastSeq}); err != nil {
 		discard()
 		return err
 	}
@@ -197,9 +197,7 @@ func (e *Engine) flushLocked(ctx context.Context, d *dataset) error {
 	close(e.room)
 	e.room = make(chan struct{})
 	drop := g.refs == 0
-	for _, s := range segs {
-		e.segBytes.Add(s.bytes)
-	}
+	e.landed(segs...)
 	e.mu.Unlock()
 	if drop {
 		e.dropTable(g)
@@ -347,6 +345,7 @@ func (e *Engine) writeSegment(ctx context.Context, d *dataset, day int64, st *st
 		return nil, err
 	}
 	s := &segment{id: core.NewID("seg"), day: day, rows: st.rows, raw: st.raw, size: st.Size, min: st.min, max: st.max, meta: &segMeta{Cols: cols, Stats: st}}
+	s.local, s.used, s.born = true, st.max, time.Now()
 	s.path = filepath.Join(d.org, d.id, time.UnixMicro(day*dayMicros).UTC().Format(time.DateOnly), s.id+".parquet")
 	s.index()
 	fileKey, err := segmentKey(key, s.id)
@@ -365,7 +364,11 @@ func (e *Engine) writeSegment(ctx context.Context, d *dataset, day int64, st *st
 			e.keys.release(s.slot)
 		}
 	}()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	f, err := e.create(tmp) // so that nothing removes the directory before the file is in it
+	if err != nil {
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
 		return nil, err
 	}
 	enc := "{footer_key: " + quote(keyName(s.slot)) + "}"
@@ -426,14 +429,20 @@ func syncFile(path string) (os.FileInfo, error) {
 	return f.Stat()
 }
 
-// register swaps segments in the registry; seq also moves the dataset's log position.
-func (e *Engine) register(ctx context.Context, d *dataset, add, remove []*segment, seq *uint64) error {
+// change is one transaction in the registry.
+type change struct {
+	add, remove []*segment
+	seq         *uint64 // moves the dataset's log position
+	drop        bool    // remove everything of the dataset
+}
+
+func (e *Engine) register(ctx context.Context, d *dataset, c change) error {
 	key, err := e.opt.Keys.DataKey(ctx, d.org)
-	if err != nil && len(add) > 0 {
+	if err != nil && len(c.add) > 0 {
 		return err
 	}
 	return e.opt.DB.Tx(ctx, func(tx *sql.Tx) error {
-		for _, s := range add {
+		for _, s := range c.add {
 			meta, err := sealMeta(key, s.id, s.meta)
 			if err != nil {
 				return err
@@ -443,13 +452,28 @@ func (e *Engine) register(ctx context.Context, d *dataset, add, remove []*segmen
 				return err
 			}
 		}
-		for _, s := range remove {
+		due := time.Now()
+		if c.add != nil { // merged: a backup may still list the old ones
+			due = due.Add(keepMerged)
+		}
+		for _, s := range c.remove {
 			if _, err := tx.Exec(`DELETE FROM engine_segments WHERE id = ?`, s.id); err != nil {
 				return err
 			}
+			if _, err := tx.Exec(`UPDATE engine_remote SET due = ? WHERE path = ?`, due.UnixMicro(), s.path); err != nil {
+				return err
+			}
 		}
-		if seq != nil {
-			_, err := tx.Exec(`INSERT INTO engine_flushed(dataset_id, org_id, seq) VALUES(?,?,?) ON CONFLICT(dataset_id) DO UPDATE SET seq = excluded.seq`, d.id, d.org, int64(*seq))
+		if c.drop { // also what is not in memory: damaged segments, and merged ones kept for backups
+			if _, err := tx.Exec(`DELETE FROM engine_segments WHERE dataset_id = ?`, d.id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE engine_remote SET due = 0 WHERE dataset_id = ?`, d.id); err != nil {
+				return err
+			}
+		}
+		if c.seq != nil {
+			_, err := tx.Exec(`INSERT INTO engine_flushed(dataset_id, org_id, seq) VALUES(?,?,?) ON CONFLICT(dataset_id) DO UPDATE SET seq = excluded.seq`, d.id, d.org, int64(*c.seq))
 			return err
 		}
 		return nil
@@ -506,7 +530,7 @@ func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, 
 	e.mu.Lock()
 	// The day is over for this purpose once late events have stopped coming.
 	ready := slices.DeleteFunc(slices.Clone(d.segs), func(s *segment) bool { return now.Before(s.rest) })
-	run := pickCompaction(ready, dayOf(now.Add(-2*time.Hour).UnixMicro()), min(maxSegmentText, int64(e.opt.MemoryMB)<<20/10))
+	run := pickCompaction(ready, dayOf(now.Add(-2*time.Hour).UnixMicro()), e.mergeLimit())
 	for _, s := range run {
 		s.refs++
 	}
@@ -515,6 +539,23 @@ func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, 
 		return false, nil
 	}
 	defer e.release(nil, run)
+	putOff := func() { // do not try the same again after every flush
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		for _, x := range run {
+			x.rest = now.Add(time.Hour)
+		}
+	}
+	few, cancel := context.WithTimeout(ctx, queryTimeout) // the dataset cannot be flushed meanwhile
+	lost, err := e.bring(few, run)
+	if cancel(); err != nil {
+		putOff()
+		return false, err
+	}
+	if lost != nil {
+		e.forget(d, lost)
+		return true, nil // the others may still be worth merging
+	}
 	if err := e.registerKeys(ctx, d, run); err != nil {
 		return false, err
 	}
@@ -530,18 +571,12 @@ func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, 
 		parts[i] = "(" + transform(e.segmentSource(s, false), cols, "") + ")"
 	}
 	s, err := e.writeSegment(ctx, d, run[0].day, merged, cols, "SELECT * FROM ("+strings.Join(parts, " UNION ALL ")+")")
-	if err != nil { // too large for the memory or damaged: do not try the same again after every flush
-		e.mu.Lock()
-		for _, x := range run {
-			x.rest = now.Add(time.Hour)
-		}
-		e.mu.Unlock()
-	}
-	if err != nil {
+	if err != nil { // too large for the memory, or damaged
+		putOff()
 		return false, err
 	}
 	e.hook("compaction-written")
-	if err := e.register(ctx, d, []*segment{s}, run, nil); err != nil {
+	if err := e.register(ctx, d, change{add: []*segment{s}, remove: run}); err != nil {
 		_ = os.Remove(filepath.Join(e.segDir, s.path))
 		e.keys.release(s.slot)
 		return false, err
@@ -552,9 +587,20 @@ func (e *Engine) compact(ctx context.Context, d *dataset, now time.Time) (bool, 
 	for _, x := range run {
 		x.dead = true
 	}
-	e.segBytes.Add(s.bytes)
+	e.landed(s)
 	e.mu.Unlock()
 	return true, nil
+}
+
+// mergeLimit is how much text a merged segment may have.
+func (e *Engine) mergeLimit() int64 { return min(maxSegmentText, int64(e.opt.MemoryMB)<<20/10) }
+
+// landed counts new segments. The caller holds Engine.mu.
+func (e *Engine) landed(segs ...*segment) {
+	for _, s := range segs {
+		e.live[s.path] = true
+		e.segBytes.Add(s.bytes)
+	}
 }
 
 func without(segs, remove []*segment) []*segment {
@@ -585,31 +631,31 @@ func (e *Engine) release(gens []*gen, segs []*segment) {
 
 func (e *Engine) deleteFiles(segs []*segment) {
 	for _, s := range segs {
-		path := filepath.Join(e.segDir, s.path)
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			e.log.Error("could not delete a segment file", "path", s.path, "error", err)
+		s.file.Lock()
+		e.mu.Lock()
+		local := s.local
+		s.local = false
+		delete(e.live, s.path)
+		e.mu.Unlock()
+		if local {
+			e.removeFile(s)
 		}
+		s.file.Unlock()
 		if s.slot >= 0 {
 			e.keys.release(s.slot)
-		}
-		e.segBytes.Add(-s.bytes)
-		for p := filepath.Dir(path); p != e.segDir; p = filepath.Dir(p) {
-			if os.Remove(p) != nil { // not empty
-				break
-			}
 		}
 	}
 }
 
 // retire unregisters segments and deletes their files as soon as no query reads them.
-func (e *Engine) retire(ctx context.Context, d *dataset, segs []*segment, seq *uint64) error {
-	if err := e.register(ctx, d, nil, segs, seq); err != nil {
+func (e *Engine) retire(ctx context.Context, d *dataset, c change) error {
+	if err := e.register(ctx, d, c); err != nil {
 		return err
 	}
 	var files []*segment
 	e.mu.Lock()
-	d.segs = without(d.segs, segs)
-	for _, s := range segs {
+	d.segs = without(d.segs, c.remove)
+	for _, s := range c.remove {
 		if s.dead = true; s.refs == 0 {
 			files = append(files, s)
 		}
@@ -641,7 +687,7 @@ func (e *Engine) DropDataset(ctx context.Context, ref core.DatasetRef) error {
 	e.mu.Lock()
 	seq, segs := e.wal.next-1, slices.Clone(d.segs)
 	e.mu.Unlock()
-	if err := e.retire(ctx, d, segs, &seq); err != nil {
+	if err := e.retire(ctx, d, change{remove: segs, seq: &seq, drop: true}); err != nil {
 		e.commitMu.Unlock()
 		return err
 	}
@@ -691,7 +737,7 @@ func (e *Engine) EnforceRetention(ctx context.Context, datasets []core.DatasetRe
 		}
 		e.mu.Unlock()
 		if old != nil {
-			errs = append(errs, e.retire(ctx, d, old, nil))
+			errs = append(errs, e.retire(ctx, d, change{remove: old}))
 		}
 		d.maintain.Unlock()
 	}

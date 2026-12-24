@@ -1,4 +1,5 @@
-package identity
+// Package sigv4 signs requests to AWS and to object storage that speaks its protocol.
+package sigv4
 
 import (
 	"crypto/hmac"
@@ -11,15 +12,16 @@ import (
 	"time"
 )
 
-type awsCredentials struct{ accessKey, secretKey, sessionToken string }
+type Credentials struct{ AccessKey, SecretKey, SessionToken string }
 
-// signV4 adds AWS Signature Version 4 headers to r. It signs every header already set, so
-// call it last. The path must not need S3's special escaping rules.
-func signV4(r *http.Request, body []byte, c awsCredentials, region, service string, now time.Time) {
+// Sign adds AWS Signature Version 4 headers to r. bodySum is the SHA-256 of the body. It signs
+// every header already set, so call it last. The path must be one that needs no escaping,
+// because S3 has rules of its own for that.
+func Sign(r *http.Request, bodySum [32]byte, c Credentials, region, service string, now time.Time) {
 	stamp := now.UTC().Format("20060102T150405Z")
 	r.Header.Set("X-Amz-Date", stamp)
-	if c.sessionToken != "" {
-		r.Header.Set("X-Amz-Security-Token", c.sessionToken)
+	if c.SessionToken != "" {
+		r.Header.Set("X-Amz-Security-Token", c.SessionToken)
 	}
 	headers := map[string]string{"host": r.URL.Host}
 	names := []string{"host"}
@@ -38,16 +40,16 @@ func signV4(r *http.Request, body []byte, c awsCredentials, region, service stri
 	if path == "" {
 		path = "/"
 	}
-	request := strings.Join([]string{r.Method, path, canonicalQuery(r.URL.Query()), canonical.String(), signed, sha256Hex(body)}, "\n")
+	request := strings.Join([]string{r.Method, path, canonicalQuery(r.URL.Query()), canonical.String(), signed, hex.EncodeToString(bodySum[:])}, "\n")
 
 	day := stamp[:8]
 	scope := day + "/" + region + "/" + service + "/aws4_request"
 	toSign := "AWS4-HMAC-SHA256\n" + stamp + "\n" + scope + "\n" + sha256Hex([]byte(request))
-	key := []byte("AWS4" + c.secretKey)
+	key := []byte("AWS4" + c.SecretKey)
 	for _, part := range []string{day, region, service, "aws4_request"} {
 		key = hmacSHA256(key, part)
 	}
-	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+c.accessKey+"/"+scope+
+	r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+c.AccessKey+"/"+scope+
 		", SignedHeaders="+signed+", Signature="+hex.EncodeToString(hmacSHA256(key, toSign)))
 }
 

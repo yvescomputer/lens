@@ -11,6 +11,7 @@ import (
 
 	"github.com/yvescomputer/lens/internal/identity"
 	"github.com/yvescomputer/lens/internal/keys"
+	"github.com/yvescomputer/lens/internal/objects"
 	"github.com/yvescomputer/lens/internal/store"
 )
 
@@ -24,6 +25,8 @@ type config struct {
 	freeIngestBytes, maxDiskBytes     int64
 	freeRetentionDays, freeDatasets   int
 	queryMemoryMB, queryThreads       int
+	bucket                            *objects.Bucket // nil without object storage
+	localBytes                        int64
 	stripeKey, stripeWebhookSecret    string
 	stripeURL                         string // tests only
 }
@@ -81,6 +84,19 @@ func loadConfig() (config, error) {
 	}
 	if (c.stripeKey == "") != (c.stripeWebhookSecret == "") {
 		errs = append(errs, errors.New("LENS_STRIPE_KEY and LENS_STRIPE_WEBHOOK_SECRET belong together"))
+	}
+	s3 := objects.Config{
+		Endpoint: text("LENS_S3_ENDPOINT", ""), Bucket: text("LENS_S3_BUCKET", ""), Region: text("LENS_S3_REGION", "auto"),
+		AccessKey: text("LENS_S3_ACCESS_KEY", ""), SecretKey: text("LENS_S3_SECRET_KEY", ""),
+	}
+	if s3.Endpoint+s3.Bucket+s3.AccessKey+s3.SecretKey != "" {
+		var err error
+		if c.bucket, err = objects.New(s3); err != nil {
+			errs = append(errs, fmt.Errorf("LENS_S3_ENDPOINT, LENS_S3_BUCKET, LENS_S3_REGION, LENS_S3_ACCESS_KEY and LENS_S3_SECRET_KEY belong together: %w", err))
+		}
+		if c.localBytes = int64(number("LENS_LOCAL_GB", 20, 1) * 1e9); c.maxDiskBytes > 0 && c.localBytes > c.maxDiskBytes/2 {
+			errs = append(errs, errors.New("LENS_LOCAL_GB can be at most half of LENS_MAX_DISK_GB, so that there is room for new logs while the object storage is down"))
+		}
 	}
 	if (c.tlsCert == "") != (c.tlsKey == "") {
 		errs = append(errs, errors.New("LENS_TLS_CERT and LENS_TLS_KEY belong together"))

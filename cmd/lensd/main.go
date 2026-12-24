@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -31,7 +32,9 @@ const usage = `Usage: lensd [command]
   keygen <file>                      create a root key file
   user create --email <address> [--name <name>] [--password-stdin]
                                      create a verified account
+  check-bucket                       try the object storage of the LENS_S3 settings
   backup <file>                      write an encrypted snapshot while the server runs, "-" for stdout
+  backup --to-bucket                 write it to the object storage, which keeps the last 14 days
   restore <file>                     unpack a snapshot into an empty LENS_DATA, "-" for stdin
   rotate-key <new file>              move every key to a new root key; stop the server first
   stripe-setup                       create the paid plans in the Stripe account of LENS_STRIPE_KEY
@@ -80,6 +83,10 @@ func command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		return nil
 	case name == "user" && len(args) >= 2 && args[1] == "create":
 		return createUser(ctx, args[2:], in, out)
+	case name == "check-bucket" && len(args) == 1:
+		return checkBucket(ctx, out)
+	case name == "backup" && len(args) == 2 && args[1] == "--to-bucket":
+		return backupToBucket(ctx, time.Now(), out)
 	case name == "backup" && len(args) == 2:
 		return backupTo(ctx, args[1], out)
 	case name == "restore" && len(args) == 2:

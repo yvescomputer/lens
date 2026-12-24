@@ -88,6 +88,8 @@ The folder `deploy/` in the repository has a compose file and notes for running 
 | `LENS_FREE_RETENTION_DAYS` | 30 | longest retention |
 | `LENS_FREE_DATASETS` | 20 | datasets per organisation |
 | `LENS_MAX_DISK_GB` | 60 | above this, ingest answers 507. 0 for no limit |
+| `LENS_S3_ENDPOINT`, `LENS_S3_BUCKET`, `LENS_S3_REGION`, `LENS_S3_ACCESS_KEY`, `LENS_S3_SECRET_KEY` | none | [object storage](#object-storage) for older logs |
+| `LENS_LOCAL_GB` | 20 | with object storage: how much of the logs stays on the server, at most half of `LENS_MAX_DISK_GB` |
 | `LENS_QUERY_MEMORY_MB` | 2048 | memory for queries. For moments the server can take twice as much in total |
 | `LENS_QUERY_THREADS` | half of the cores | threads for queries |
 | `LENS_MAIL_MODE` | `log` | `ses` sends mail, `log` prints it to the log |
@@ -97,6 +99,30 @@ The folder `deploy/` in the repository has a compose file and notes for running 
 | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | none | for Amazon SES |
 
 With `LENS_MAIL_MODE=log`, sign-up codes and alerts appear only in the server's log. That is fine for one person, and wrong for a server that others use: anyone who can read that log can read the codes.
+
+## Object storage
+
+Without it, all logs stay on the server's disk. With it, the server keeps new logs and the ones you used last, and everything older lives in a bucket. The bucket can grow without limit and costs a few dollars per terabyte and month.
+
+It works with every storage that speaks the S3 protocol, for example Backblaze B2, Cloudflare R2, Hetzner, OVHcloud, AWS or MinIO. Make a private bucket and a key that can read, write and delete in this bucket only, then set:
+
+```sh
+LENS_S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com
+LENS_S3_BUCKET=my-lens-logs
+LENS_S3_REGION=eu-central-003
+LENS_S3_ACCESS_KEY=...
+LENS_S3_SECRET_KEY=...
+```
+
+`docker exec lens lensd check-bucket` tries the settings. If the bucket keeps old versions, as on Backblaze B2, set its lifecycle rule to keep only the last version. Otherwise deleted logs may stay there.
+
+- A day of logs moves a few hours after it ends in UTC, or earlier when the server runs out of its `LENS_LOCAL_GB`.
+- Files are encrypted before they leave. The storage provider cannot read them.
+- The first search over old logs takes longer, because the files come back first.
+- While the storage is down, new logs still work and old ones wait on the server's disk.
+- Two servers must not share a bucket.
+
+Do not remove the settings later: the server does not start without the storage its logs are in.
 
 ## Backup
 
@@ -109,6 +135,8 @@ This writes a consistent copy of the metadata and all events while the server ru
 ```sh
 docker run --rm -i -v /var/lib/lens:/data -v /etc/lens:/keys:ro lens restore - < lens.backup
 ```
+
+With [object storage](#object-storage), `docker exec lens lensd backup --to-bucket` writes the backup to the bucket, under `backups/`, and replaces it after 14 days. Logs that are in the bucket already are not in the backup. A restored server reads them from there, so restore a backup within 14 days and keep the bucket.
 
 ## Change the root key
 

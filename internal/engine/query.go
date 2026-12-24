@@ -187,6 +187,16 @@ func (e *Engine) view(ctx context.Context, d *dataset, sch *schema, start, end t
 		}
 	}
 	e.mu.Unlock()
+	lost, err := e.bring(ctx, v.segs)
+	if err != nil {
+		v.close()
+		return nil, err
+	}
+	if lost != nil {
+		e.forget(d, lost)
+		v.segs = without(v.segs, lost)
+		e.release(nil, lost)
+	}
 	if err := e.registerKeys(ctx, d, v.segs); err != nil {
 		v.close()
 		return nil, err

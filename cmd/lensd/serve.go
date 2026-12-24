@@ -104,9 +104,13 @@ func newServer(cfg config) (_ *server, err error) {
 		return nil, err
 	}
 	s.closers = append(s.closers, db.Close)
-	eng, err := engine.Open(context.Background(), engine.Options{
+	eo := engine.Options{
 		Dir: cfg.data, Keys: ring, WALKey: ring.WALKey(), DB: db, MemoryMB: cfg.queryMemoryMB, Threads: cfg.queryThreads, Logger: slog.Default(),
-	})
+	}
+	if cfg.bucket != nil {
+		eo.Remote, eo.LocalBytes = cfg.bucket, cfg.localBytes
+	}
+	eng, err := engine.Open(context.Background(), eo)
 	if err != nil {
 		return nil, fmt.Errorf("open the log storage: %w", err)
 	}

@@ -16,11 +16,13 @@ import (
 	"time"
 
 	"github.com/yvescomputer/lens/internal/core"
+	"github.com/yvescomputer/lens/internal/objects/objecttest"
 	"github.com/yvescomputer/lens/internal/store"
 )
 
 // crashSteps are the points at which the child process kills itself with SIGKILL.
-var crashSteps = []string{"before-log", "after-log", "after-insert", "segment-copied", "segments-written", "segments-registered", "before-trim", "after-trim", "compaction-written", "compaction-registered"}
+var crashSteps = []string{"before-log", "after-log", "after-insert", "segment-copied", "segments-written", "segments-registered", "before-trim", "after-trim", "compaction-written", "compaction-registered",
+	"upload-announced", "uploaded", "upload-registered", "evicted", "object-deleted", "fetched"}
 
 // TestCrashChild is the victim. It appends batches, prints every acknowledged one, flushes
 // and compacts often, and dies the n-th time it reaches a step.
@@ -46,7 +48,8 @@ func TestCrashChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	e, err := open(ctx, Options{Dir: dir, Keys: fakeKeys{}, WALKey: testWALKey, DB: db, Threads: 2, MemoryMB: 512, FlushEvery: time.Hour, Logger: slog.New(slog.DiscardHandler)}, hook)
+	e, err := open(ctx, Options{Dir: dir, Keys: fakeKeys{}, WALKey: testWALKey, DB: db, Threads: 2, MemoryMB: 512, FlushEvery: time.Hour, Logger: slog.New(slog.DiscardHandler),
+		Remote: objecttest.Bucket(t, os.Getenv("LENS_CRASH_REMOTE"))}, hook)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +73,13 @@ func TestCrashChild(t *testing.T) {
 			if _, err := e.compact(ctx, d, t0.AddDate(0, 0, 9)); err != nil {
 				t.Fatal(err)
 			}
+			if err := e.syncRemote(ctx, time.Now().AddDate(0, 1, 0)); err != nil { // later than merged segments are kept
+				t.Fatal(err)
+			}
+			e.evict(1 << 40)
+			if batch%8 == 7 {
+				e.count(t, web)
+			}
 		}
 		if batch%9 == 8 {
 			if err := e.flush(ctx, e.datasets[other.ID]); err != nil {
@@ -86,12 +96,12 @@ func TestCrash(t *testing.T) {
 	for _, step := range crashSteps {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
-			dir := t.TempDir()
+			dir, remote := t.TempDir(), objecttest.New(t)
 			acked := map[string][]int{}
 			from := 0
 			for round := range 3 {
 				cmd := exec.Command(os.Args[0], "-test.run=^TestCrashChild$", "-test.timeout=60s")
-				cmd.Env = append(os.Environ(), "LENS_CRASH_DIR="+dir, "LENS_CRASH_STEP="+step, fmt.Sprintf("LENS_CRASH_COUNT=%d", 3+2*round), fmt.Sprintf("LENS_CRASH_FROM=%d", from))
+				cmd.Env = append(os.Environ(), "LENS_CRASH_DIR="+dir, "LENS_CRASH_STEP="+step, "LENS_CRASH_REMOTE="+remote.URL, fmt.Sprintf("LENS_CRASH_COUNT=%d", 3+2*round), fmt.Sprintf("LENS_CRASH_FROM=%d", from))
 				out, err := cmd.Output()
 				ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus)
 				if err == nil || !ok || ws.Signal() != syscall.SIGKILL {
@@ -107,7 +117,7 @@ func TestCrash(t *testing.T) {
 					}
 				}
 				from++ // the batch in flight may be stored without having been acknowledged
-				verifyCrash(t, dir, acked)
+				verifyCrash(t, dir, remote, acked)
 			}
 			if len(acked[web.ID]) < 6 {
 				t.Fatalf("only %d batches were acknowledged", len(acked[web.ID]))
@@ -116,9 +126,11 @@ func TestCrash(t *testing.T) {
 	}
 }
 
-func verifyCrash(t *testing.T, dir string, acked map[string][]int) {
+func verifyCrash(t *testing.T, dir string, remote *objecttest.Server, acked map[string][]int) {
 	t.Helper()
-	e, err := Open(context.Background(), testOptions(t, dir))
+	opt := testOptions(t, dir)
+	opt.Remote = objecttest.Bucket(t, remote.URL)
+	e, err := Open(context.Background(), opt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +168,14 @@ func verifyCrash(t *testing.T, dir string, acked map[string][]int) {
 	for _, d := range e.datasets {
 		n += len(d.segs)
 	}
-	if len(files) != n {
+	if len(files) != n { // the queries above brought all of them back
 		t.Errorf("%d segment files for %d registered segments", len(files), n)
+	}
+	for _, key := range remote.Keys() {
+		var known int
+		if err := e.opt.DB.QueryRow(`SELECT count(*) FROM engine_remote WHERE 'segments/' || path = ?`, key).Scan(&known); err != nil || known != 1 {
+			t.Error("nobody will ever delete", key, err)
+		}
 	}
 }
 

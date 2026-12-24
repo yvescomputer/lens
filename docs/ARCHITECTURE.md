@@ -30,7 +30,7 @@ file disagree, fix one of them in the same change.
 
 ## Storage: as cheap as it gets
 
-No database cluster. Everything lives on one disk under `LENS_DATA`:
+No database cluster. New logs live on one disk under `LENS_DATA`, older ones can live in object storage:
 
 - `meta.db`: SQLite (accounts, datasets, monitors...). Secrets inside it are encrypted fields.
 - `wal/`: append-only, AES-256-GCM framed, group-commit fsync. `Append` returns after fsync.
@@ -39,6 +39,11 @@ No database cluster. Everything lives on one disk under `LENS_DATA`:
   org's AES-256 key (DuckDB Parquet encryption). Flushed every 60 s or 48 MB, then compacted to files of
   up to 95 MB of text. Larger ones would hit a bug in DuckDB 2.0.1, which cannot skip pages of an encrypted column.
   Numbers are in [BENCHMARKS.md](BENCHMARKS.md).
+- With `LENS_S3_*`, `segments/` is a cache (`internal/engine/remote.go`). A segment is uploaded once its day is over and it was
+  merged, or earlier when more than half of `LENS_LOCAL_GB` waits for that. The least recently read files are deleted here when
+  the limit is reached, and a query downloads the ones it needs before DuckDB opens them. `engine_remote` in `meta.db` gets a row
+  before an upload starts, so no object is ever unknown. Deleted logs leave the bucket within seconds. Segments replaced by a
+  merge stay for 14 days, because a backup only lists what is in the bucket and does not contain it.
 - DuckDB is locked down: `allowed_directories=[segments]`, `enable_external_access=false`, no extension loading,
   `lock_configuration=true` (only `memory_limit` can change), memory and thread limits. A commit may use 256 MB more than
   queries, because DuckDB stops for good when a commit runs out of memory. If that happens anyway, the process ends, and
@@ -190,7 +195,7 @@ Also served: `/llms.txt`, `/llms-full.txt`, every docs page as `.md`, `/skill.md
 ## Limits (env, defaults)
 
 `LENS_SIGNUPS=open|invite|closed` (open), `LENS_FREE_INGEST_GB=5` per org and month, `LENS_FREE_RETENTION_DAYS=30`, `LENS_FREE_DATASETS=20`,
-`LENS_UNLIMITED_EMAILS` (comma list: orgs owned by these verified users have no quota), `LENS_MAX_DISK_GB=60` (ingest answers 507 above it),
+`LENS_UNLIMITED_EMAILS` (comma list: orgs owned by these verified users have no quota), `LENS_MAX_DISK_GB=60` (ingest answers 507 above it), `LENS_S3_ENDPOINT|BUCKET|REGION|ACCESS_KEY|SECRET_KEY`, `LENS_LOCAL_GB=20`,
 `LENS_DATA`, `LENS_ROOT_KEY_FILE`, `LENS_LISTEN`, `LENS_ORIGIN`, `LENS_TRUSTED_PROXIES`, `LENS_MAIL_FROM`, `LENS_MAIL_MODE=ses|log`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
 `AWS_SECRET_ACCESS_KEY`, `LENS_SES_CONFIGURATION_SET`, `LENS_QUERY_MEMORY_MB`, `LENS_QUERY_THREADS`.
 

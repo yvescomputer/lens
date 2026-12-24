@@ -73,7 +73,7 @@ More: [architecture](docs/ARCHITECTURE.md) and [benchmarks](docs/BENCHMARKS.md).
 | | Lens | Axiom |
 |---|---|---|
 | Source | public, may run on your machine. [Free for personal projects](LICENSE) | closed, hosted |
-| Scale | one machine and its disk | built for very large volumes |
+| Scale | one machine, with older logs in object storage if you want | built for very large volumes |
 | Availability | no replication, no guarantee | operated by a team, SLA as a paid add-on |
 | Query language | LQL, a smaller dialect of the same family. No joins or unions | APL, with joins, unions and time series operators |
 | Data | logs and traces | logs, traces and metrics |

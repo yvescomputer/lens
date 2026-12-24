@@ -4,6 +4,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/lens/backup.env
 ExecStart=/usr/local/bin/lens-backup
 Nice=15
 IOSchedulingClass=idle

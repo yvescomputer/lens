@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yvescomputer/lens/internal/lql"
@@ -55,6 +56,13 @@ type segment struct {
 	dead   bool             // delete the file when refs reaches 0
 	rest   time.Time        // do not merge before, because it failed
 	slot   int              // Parquet key, -1 when not registered
+
+	// For object storage, see remote.go. All but file are guarded by Engine.mu.
+	file  sync.Mutex // held while the file comes or goes
+	local bool       // the file is on this disk
+	sum   []byte     // SHA-256 of the stored copy, nil when there is none
+	used  int64      // when it was last read, or the time of its newest event
+	born  time.Time
 }
 
 func (s *segment) index() {

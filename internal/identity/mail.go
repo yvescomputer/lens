@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/yvescomputer/lens/internal/core"
+	"github.com/yvescomputer/lens/internal/sigv4"
 )
 
 const (
@@ -241,7 +243,7 @@ func (s *Service) ses(ctx context.Context, m core.Mail) error {
 		return permanent{err}
 	}
 	r.Header.Set("Content-Type", "application/json")
-	signV4(r, body, s.aws, s.cfg.AWSRegion, "ses", time.Now())
+	sigv4.Sign(r, sha256.Sum256(body), s.aws, s.cfg.AWSRegion, "ses", time.Now())
 	res, err := s.cfg.HTTPClient.Do(r)
 	if err != nil {
 		return err

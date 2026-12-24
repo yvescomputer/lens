@@ -64,7 +64,7 @@ Settings changes, sign-ins, tokens and deletions are written to an audit log tha
 
 ## Limits of this setup
 
-- Lens runs on one machine. There is no replication. Backups are the operator's job.
+- Lens runs on one machine. There is no replication. Backups are the operator's job. Older logs can live in [object storage](/docs/self-hosting#object-storage), encrypted before they leave the server.
 - There has been no external security audit.
 - There is no SOC 2 or ISO 27001 certificate.
 

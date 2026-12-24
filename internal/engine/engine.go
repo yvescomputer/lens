@@ -25,6 +25,7 @@ import (
 
 	"github.com/yvescomputer/lens/internal/core"
 	"github.com/yvescomputer/lens/internal/lql"
+	"github.com/yvescomputer/lens/internal/objects"
 	"github.com/yvescomputer/lens/internal/store"
 )
 
@@ -39,6 +40,17 @@ type Options struct {
 	MemoryMB   int           // DuckDB memory for hot events and queries together, default 2048
 	FlushEvery time.Duration // default 60 s
 	FlushBytes int64         // hot bytes per dataset that trigger a flush, default 48 MB
+
+	// With a Remote, segments move there and this disk keeps the files that were used last.
+	Remote     Remote
+	LocalBytes int64 // default 20 GB; much more only while the Remote does not work
+}
+
+// Remote is object storage.
+type Remote interface {
+	Put(ctx context.Context, key, path string) (objects.Object, error)
+	Get(ctx context.Context, key string, dst *os.File, size int64, sum []byte) error // objects.ErrMissing when it is gone
+	Delete(ctx context.Context, key, version string) error
 }
 
 type Engine struct {
@@ -67,7 +79,12 @@ type Engine struct {
 	room     chan struct{} // closed when a flush frees memory
 	closed   bool
 
-	segBytes atomic.Int64
+	live      map[string]bool // paths of segments that may still be read, guarded by mu
+	remoteMu  sync.Mutex      // one syncRemote at a time
+	dirMu     sync.Mutex      // guards making and removing directories of segments
+	transfers chan struct{}   // running downloads
+
+	segBytes atomic.Int64 // on this disk
 	walBytes atomic.Int64
 	broken   atomic.Pointer[error]
 
@@ -132,6 +149,10 @@ var migrations = []string{
 		meta BLOB NOT NULL);
 	CREATE INDEX engine_segments_dataset ON engine_segments(dataset_id);
 	CREATE TABLE engine_flushed (dataset_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, seq INTEGER NOT NULL)`,
+	// sha256 is NULL until the upload is done. due is when to delete the object, in microseconds.
+	`CREATE TABLE engine_remote (path TEXT PRIMARY KEY, dataset_id TEXT NOT NULL, sha256 BLOB, version TEXT NOT NULL DEFAULT '', due INTEGER);
+	CREATE INDEX engine_remote_dataset ON engine_remote(dataset_id);
+	CREATE INDEX engine_remote_due ON engine_remote(due) WHERE due IS NOT NULL`,
 }
 
 // Open replays the log, so that every acknowledged event is queryable when it returns.
@@ -159,18 +180,23 @@ func open(ctx context.Context, opt Options, hook func(string)) (_ *Engine, err e
 	if opt.FlushBytes <= 0 {
 		opt.FlushBytes = partText
 	}
+	if opt.LocalBytes <= 0 {
+		opt.LocalBytes = 20e9
+	}
 	dir, err := filepath.Abs(opt.Dir)
 	if err != nil {
 		return nil, err
 	}
 	e := &Engine{
 		opt: opt, log: opt.Logger, segDir: filepath.Join(dir, "segments"), hook: hook,
-		wal:      &wal{dir: filepath.Join(dir, "wal"), key: opt.WALKey, next: 1},
-		slots:    make(chan struct{}, min(max(opt.Threads/2, 4), 16)),
-		shares:   map[string]*share{},
-		checks:   make(chan struct{}, tailSlots),
-		queue:    make(chan *request, 256),
-		datasets: map[string]*dataset{}, room: make(chan struct{}), kick: make(chan struct{}, 1),
+		wal:       &wal{dir: filepath.Join(dir, "wal"), key: opt.WALKey, next: 1},
+		slots:     make(chan struct{}, min(max(opt.Threads/2, 4), 16)),
+		shares:    map[string]*share{},
+		checks:    make(chan struct{}, tailSlots),
+		queue:     make(chan *request, 256),
+		live:      map[string]bool{},
+		transfers: make(chan struct{}, transfers),
+		datasets:  map[string]*dataset{}, room: make(chan struct{}), kick: make(chan struct{}, 1),
 	}
 	for _, d := range []string{e.segDir, e.wal.dir} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -207,16 +233,23 @@ func open(ctx context.Context, opt Options, hook func(string)) (_ *Engine, err e
 	e.wg.Go(e.commitLoop)
 	e.wg.Go(e.maintainLoop)
 	e.wg.Go(e.mergeLoop)
+	if opt.Remote != nil {
+		e.wg.Go(e.remoteLoop)
+	}
 	return e, nil
 }
 
 func (e *Engine) loadRegistry(ctx context.Context) error {
+	stored, err := e.loadRemote(ctx)
+	if err != nil {
+		return err
+	}
 	rows, err := e.opt.DB.QueryContext(ctx, `SELECT id, org_id, dataset_id, path, day, min_time, max_time, rows, bytes, raw_bytes FROM engine_segments ORDER BY id`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	known := map[string]bool{}
+	known, away := map[string]bool{}, 0
 	for rows.Next() {
 		s := &segment{slot: -1}
 		var org, id string
@@ -224,17 +257,27 @@ func (e *Engine) loadRegistry(ctx context.Context) error {
 			return err
 		}
 		known[s.path] = true
-		if info, err := os.Stat(filepath.Join(e.segDir, s.path)); err != nil || info.Size() != s.bytes {
+		s.sum, s.used = stored[s.path], s.max
+		if info, err := os.Stat(filepath.Join(e.segDir, s.path)); err == nil && info.Size() == s.bytes {
+			s.local, s.born = true, info.ModTime()
+			e.segBytes.Add(s.bytes)
+		} else if s.sum != nil {
+			delete(known, s.path) // sweep removes what is left of the file
+			away++
+		} else {
 			// Queries over a cut off file fail. Leaving it out keeps the other events readable.
 			e.log.Error("a segment file is missing or was cut off, its events are lost", "path", s.path, "rows", s.rows, "error", err)
 			continue
 		}
 		d := e.dataset(org, id)
 		d.segs = append(d.segs, s)
-		e.segBytes.Add(s.bytes)
+		e.live[s.path] = true
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if away > 0 && e.opt.Remote == nil {
+		return fmt.Errorf("%d log files are only in the object storage, and its settings are missing", away)
 	}
 	marks, err := e.opt.DB.QueryContext(ctx, `SELECT dataset_id, org_id, seq FROM engine_flushed`)
 	if err != nil {
@@ -850,7 +893,7 @@ func (e *Engine) Fields(ctx context.Context, ds core.DatasetRef) ([]core.Field, 
 	return append(out, attrs...), nil
 }
 
-// DiskBytes is the size of all segments and log files.
+// DiskBytes is the size of all segments and log files on this disk.
 func (e *Engine) DiskBytes() int64 { return e.segBytes.Load() + e.walBytes.Load() }
 
 // Close stops accepting events, moves hot events into segments and releases everything.

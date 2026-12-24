@@ -17,3 +17,7 @@ mv "$new.part" "$new"
 # Only files that this script made, the newest first.
 find "$dir" -maxdepth 1 -type f -name 'lens-????????T??????Z.backup' | sort -r | tail -n "+$((keep + 1))" | xargs -r rm --
 echo "wrote $new ($(du -h "$new" | cut -f1))"
+
+if [ "${LENS_BACKUP_TO_BUCKET:-}" = 1 ]; then
+	docker exec "$name" lensd backup --to-bucket
+fi

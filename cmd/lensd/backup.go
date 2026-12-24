@@ -56,6 +56,54 @@ func backupTo(ctx context.Context, dest string, stdout io.Writer) (err error) {
 	return sealed.Close()
 }
 
+var errNoBucket = errors.New("there is no object storage: set LENS_S3_ENDPOINT, LENS_S3_BUCKET, LENS_S3_REGION, LENS_S3_ACCESS_KEY and LENS_S3_SECRET_KEY")
+
+const bucketBackups = 14 // one a day, then the oldest is replaced
+
+func backupToBucket(ctx context.Context, now time.Time, out io.Writer) error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if cfg.bucket == nil {
+		return errNoBucket
+	}
+	dir, err := os.MkdirTemp(cfg.data, backupPrefix)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "lens.backup")
+	if err := backupTo(ctx, file, nil); err != nil {
+		return err
+	}
+	key := fmt.Sprintf("backups/%02d.backup", now.Unix()/86400%bucketBackups+1)
+	if _, err := cfg.bucket.Put(ctx, key, file); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Wrote", key)
+	return nil
+}
+
+func checkBucket(ctx context.Context, out io.Writer) error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if cfg.bucket == nil {
+		return errNoBucket
+	}
+	versions, err := cfg.bucket.Check(ctx, "check")
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Lens can write, read and delete in the bucket.")
+	if versions {
+		fmt.Fprintln(out, "The bucket keeps old versions. Set its lifecycle rule to keep only the last one, or deleted logs may stay there.")
+	}
+	return nil
+}
+
 // errMoved means that the server merged or removed a segment while it was being collected.
 var errMoved = errors.New("the log files changed too quickly")
 
@@ -84,7 +132,8 @@ func backup(ctx context.Context, cfg config, out io.Writer) error {
 
 // snapshot collects a consistent state of a running server in dir. The order makes it
 // consistent: the write-ahead log first, then the metadata, then the segments the metadata
-// lists. An event that moves from the log to a segment meanwhile is in both copies, and the
+// lists. Those in the object storage stay there: the storage keeps them for as long as backups
+// may need them. An event that moves from the log to a segment meanwhile is in both copies, and the
 // engine skips it in the log after a restore, as it does after a crash.
 func snapshot(ctx context.Context, cfg config, dir string) error {
 	if err := os.MkdirAll(filepath.Join(dir, walDir), 0o700); err != nil {
@@ -114,7 +163,7 @@ func snapshot(ctx context.Context, cfg config, dir string) error {
 		return err
 	}
 	defer copied.Close()
-	rows, err := copied.QueryContext(ctx, `SELECT path FROM engine_segments`)
+	rows, err := copied.QueryContext(ctx, `SELECT path FROM engine_segments WHERE path NOT IN (SELECT path FROM engine_remote WHERE sha256 IS NOT NULL)`)
 	if err != nil {
 		return err
 	}
