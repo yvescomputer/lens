@@ -95,7 +95,7 @@ export interface Trend {
 
 function change(now: number, before: number, format: (n: number) => string): string {
   if (now === before) return 'the same as before'
-  if (!before) return `${format(before)} before`
+  if (!before) return 'none before'
   const by = Math.abs(now / before - 1)
   return `${by >= 10 ? `${number(now / before)} times` : `${by < 0.01 ? '<1' : Math.round(by * 100)}% ${now > before ? 'more than' : 'less than'}`} the ${format(before)} before`
 }

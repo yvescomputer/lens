@@ -50,12 +50,11 @@
   gap: 1px;
   margin: 0;
   padding: 1px;
-  background: var(--line);
   list-style: none;
 }
 .asks li {
   display: grid;
-  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .asks :is(button, a) {
   display: grid;
