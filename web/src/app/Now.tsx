@@ -97,7 +97,7 @@ export default function Now({ datasets }: { datasets: Dataset[] }) {
 
       {fresh.length > 0 && (
         <section className="section">
-          <h2>Messages that are new in this {unit}</h2>
+          <h2>New messages this {unit}</h2>
           <ol className="patterns">
             {fresh.slice(0, 6).map((p) => <PatternRow key={p.template} p={p} onPick={() => open(addCondition(q, `message matches regex ${literal(patternRegex(p.template))}`))} />)}
           </ol>
@@ -110,17 +110,17 @@ export default function Now({ datasets }: { datasets: Dataset[] }) {
 
       {differences.length > 0 && (
         <section className="section">
-          <h2>What else is different from the {unit} before</h2>
+          <h2>Other changes from the {unit} before</h2>
           <QueryEdit value={{ q, run: open }}><Differences list={differences} /></QueryEdit>
-          <p className="after-code"><A href={exploreLink({ q, range, tab: 'compare' })}>See all of it</A></p>
+          <p className="after-code"><A href={exploreLink({ q, range, tab: 'compare' })}>See all changes</A></p>
         </section>
       )}
 
       {monitors.data && watching === 0 && manages && (
         <section className="section">
-          <h2>Nobody is watching this</h2>
-          <p>A monitor mails you when a number crosses a line. Your agent can set one up, or you do it yourself.</p>
-          <A className="btn" href="/app/monitors/new">New monitor</A>
+          <h2>No monitors are watching this</h2>
+          <p>A monitor emails you when a number crosses a limit. Your agent can set one up, or you can create one yourself.</p>
+          <A className="btn" href="/app/monitors/new">Create a monitor</A>
         </section>
       )}
     </div>
@@ -142,7 +142,7 @@ function Ask({ dataset, rel, unit, start, monitors, setup, known }: { dataset: s
           <li key={x.ask}><A href={exploreLink({ q: x.query, range: { rel: rel === '1h' ? '24h' : '7d' } })}><b>{x.ask}</b><span>Run</span></A></li>
         ))}
       </ul>
-      <p className="asks-note">Your agent needs the Lens MCP server once. <A href="/app/connect/agent">Connect it</A></p>
+      <p className="asks-note">Connect your agent to the Lens MCP server once to run these. <A href="/app/connect/agent">Connect an agent</A></p>
     </section>
   )
 }

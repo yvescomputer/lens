@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up Lens
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lens-backup
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=3h

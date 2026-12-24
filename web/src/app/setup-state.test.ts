@@ -18,11 +18,11 @@ it('knows which step the agent is at', () => {
 })
 
 it('never says that an app talks before Lens has heard it', () => {
-  expect(headline(run(['look', 'install']), 0, false)).toBe('Now a real event.')
-  expect(headline(run(['look', 'install']), 3, false)).toBe('First log.')
+  expect(headline(run(['look', 'install']), 0, false)).toBe('Waiting for a real event.')
+  expect(headline(run(['look', 'install']), 3, false)).toBe('First log arrived.')
   expect(headline(run(['done']), 0, false)).toBe('shop is silent.')
   expect(headline(run(['done']), 3, false)).toBe('shop is talking.')
-  expect(headline(undefined, 0, true)).toBe('This link is too old.')
+  expect(headline(undefined, 0, true)).toBe('This link expired.')
 })
 
 it('notices when an agent waits for an answer', () => {

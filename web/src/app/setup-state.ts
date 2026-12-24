@@ -14,12 +14,12 @@ export function working(s: Setup): SetupStep | undefined {
 
 /** One short sentence that fits on the wall. `events` counts what has arrived since the agent came. */
 export function headline(s: Setup | undefined, events: number, expired: boolean): string {
-  if (!s) return expired ? 'This link is too old.' : 'Hand it to your agent.'
+  if (!s) return expired ? 'This link expired.' : 'Hand it to your agent.'
   switch (working(s)) {
     case 'look': return `${s.agent} is in.`
     case 'install': return 'Adding logging.'
-    case 'event': return events ? 'First log.' : 'Now a real event.'
-    case 'watch': return 'Setting the watch.'
+    case 'event': return events ? 'First log arrived.' : 'Waiting for a real event.'
+    case 'watch': return 'Setting up monitoring.'
     case 'done': return 'Finishing up.'
   }
   return events ? `${s.app} is talking.` : `${s.app} is silent.`

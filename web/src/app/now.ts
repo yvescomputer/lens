@@ -63,14 +63,14 @@ export function verdict(t: Totals, monitors: Monitor[], fresh: Pattern[]): Verdi
   // Without an earlier window everything would look new.
   if (t.eventsBefore && jumped(t.errors, t.errorsBefore)) return { title: 'More errors than usual.', mood: 'alert', bad: true }
   if (t.eventsBefore && fresh.some(bad)) return { title: 'A new error appeared.', mood: 'searching', bad: true }
-  if (on.some((m) => m.state === 'error')) return { title: 'A check does not run.', mood: 'searching', bad: true }
+  if (on.some((m) => m.state === 'error')) return { title: 'A monitor check failed.', mood: 'searching', bad: true }
   return { title: t.errors ? 'Nothing unusual.' : 'All quiet.', mood: 'idle', bad: false }
 }
 
 export function sentence(t: Totals, unit: string): string {
   if (!t.events && !t.eventsBefore) return `Nothing arrived in the last two ${unit}s.`
   if (!t.events) return `Nothing arrived in the last ${unit}. The ${unit} before had ${plural(t.eventsBefore, 'event')}.`
-  const now = `${plural(t.events, 'event')} in the last ${unit}, ${t.errors ? `${full(t.errors)} of them ${t.errors === 1 ? 'an error' : 'errors'}` : 'none of them an error'}.`
-  if (!t.eventsBefore) return `${now} There is no ${unit} before that to compare with.`
+  const now = `${plural(t.events, 'event')} in the last ${unit}, ${t.errors ? `${full(t.errors)} ${t.errors === 1 ? 'error' : 'errors'}` : 'no errors'}.`
+  if (!t.eventsBefore) return `${now} No events in the ${unit} before to compare with.`
   return `${now} The ${unit} before had ${t.errorsBefore ? plural(t.errorsBefore, 'error') : 'no errors'}.`
 }

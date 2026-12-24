@@ -39,7 +39,7 @@ grep -qs '^\.lens\.env$' "$(git rev-parse --git-path info/exclude 2>/dev/null)" 
 | `LENS_URL` | this server |
 | `LENS_DATASET` | the name you picked |
 | `LENS_TOKEN` | sends logs and cannot read them. This one goes into the app |
-| `LENS_AGENT_TOKEN` | {{AGENT_TOKEN}} It ends after two hours. It is only for you, never put it into the app |
+| `LENS_AGENT_TOKEN` | {{AGENT_TOKEN}} It expires after two hours. It is only for you. Never put it into the app |
 
 Say what you found. This is how you report every step; `note` is one short line that the person reads:
 
@@ -70,15 +70,15 @@ Read the page for the language and follow it:
 | Logs to files or a log collector | {{ORIGIN}}/docs/vector.md |
 | Anything else | {{ORIGIN}}/docs/http.md |
 
-Copy `LENS_TOKEN`, `LENS_DATASET` and `LENS_URL` to where the project keeps its secrets for local work, for example `.env` or `.env.local`, without printing them. Check that git ignores that file and that the start command loads it: plain Node only does with `node --env-file=.env`. Set `LENS_SERVICE` there too when several services send to this dataset. If the project has an example file such as `.env.example`, add the names there without values.
+Copy `LENS_TOKEN`, `LENS_DATASET` and `LENS_URL` to where the project keeps secrets for local development, for example `.env` or `.env.local`, without printing them. Check that git ignores that file and that the start command loads it: plain Node only loads it with `node --env-file=.env`. Set `LENS_SERVICE` there too when several services send to this dataset. If the project has an example file such as `.env.example`, add the variable names there without values.
 
 What to log, so that questions can be answered later:
 
 - One event per request or job, written when it ends, with everything known by then: `method`, `route`, `http_status`, `duration_ms`, the id of the user or the order, what was called and how long that took.
 - A constant message, such as `request finished`. What varies goes into fields.
-- Errors with the error object, so type and stack arrive too.
-- The version or commit that is running, as the field `version` on every event, so a bad deploy can be found. The SDKs take fields for every event when you configure them.
-- No passwords, tokens, card numbers or personal data that nobody needs.
+- Errors with the error object, so the type and stack trace are included.
+- The running version or commit in the `version` field on every event, so a bad deploy can be found. The SDKs let you configure default fields for every event.
+- No passwords, tokens, card numbers or unnecessary personal data.
 
 Report the step `install` with the files you changed.
 
@@ -94,7 +94,7 @@ JSON
 
 Nothing there? The app may not have stopped or flushed yet, the variables may be missing in its environment, or `LENS_URL` may be wrong. Fix the cause before you go on. Report the step `event`.
 
-Fields that Lens does not know come back inside `attrs`. In queries you write them without it: `duration_ms`, not `attrs.duration_ms`.
+Custom fields come back inside `attrs`. In queries, write them without the prefix: `duration_ms`, not `attrs.duration_ms`.
 {{WATCH}}
 ## {{MCP}}. Connect yourself
 

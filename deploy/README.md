@@ -70,6 +70,17 @@ docker compose -f deploy/compose.yaml up -d
 
 Try a restore on another machine once, before you need one.
 
+For a backup every night, the newest 14 kept in `/var/backups/lens`:
+
+```sh
+sudo install -m 755 deploy/backup/lens-backup /usr/local/bin/
+sudo install -m 644 deploy/backup/lens-backup.service deploy/backup/lens-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now lens-backup.timer
+```
+
+They are on the same disk as the data. That helps against a mistake and not against a broken disk, so copy them to another
+place too.
+
 ## Update
 
 ```sh

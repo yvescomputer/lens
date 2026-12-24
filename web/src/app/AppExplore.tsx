@@ -36,11 +36,11 @@ export default function AppExplore() {
       empty={
         <div className="nothing">
           <Loupe mood="asleep" size={120} />
-          <h1>No logs yet</h1>
-          <p>Your agent can add logging to your project while you watch, or you send the first log yourself.</p>
+          <h1>No logs yet.</h1>
+          <p>Your agent can add logging to your project while you watch, or you can send the first log yourself.</p>
           <div className="actions">
-            <A className="btn primary" href="/app/connect">Let your agent do it</A>
-            <A className="btn" href="/app/connect/app">Do it yourself</A>
+            <A className="btn primary" href="/app/connect">Set up with your agent</A>
+            <A className="btn" href="/app/connect/app">Send a log yourself</A>
           </div>
         </div>
       }

@@ -44,9 +44,9 @@ function List() {
       {list.data?.length === 0 && (
         <div className="empty">
           <Loupe mood="asleep" size={96} />
-          <h2>Nothing is being watched</h2>
-          <p>A monitor runs a query every minute or so and tells you when the number crosses a line. You get one message when it starts and one when it is over.</p>
-          {manages && <A className="btn" href="/app/monitors/new">New monitor</A>}
+          <h2>Nothing is being watched.</h2>
+          <p>A monitor runs a query on a schedule and alerts you when the result crosses a limit. You get one message when it starts and one when it returns to normal.</p>
+          {manages && <A className="btn" href="/app/monitors/new">Create a monitor</A>}
         </div>
       )}
     </div>
@@ -160,9 +160,9 @@ function NewMonitor() {
         {datasets.data && (
           <div className="empty">
             <Loupe mood="asleep" size={96} />
-            <h2>Nothing to watch yet</h2>
-            <p>A monitor looks at logs. Send the first one, then come back.</p>
-            <A className="btn" href="/app/connect">Send the first log</A>
+            <h2>No logs to watch yet.</h2>
+            <p>A monitor checks your logs. Send your first log, then come back here.</p>
+            <A className="btn" href="/app/connect">Send your first log</A>
           </div>
         )}
       </div>

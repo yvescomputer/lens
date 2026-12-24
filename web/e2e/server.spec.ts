@@ -81,7 +81,7 @@ test('signs up, sends logs, explores, watches and protects the account', async (
   await report('look', 'A Go service with 3 routes')
   await report('install', 'slog goes to Lens now')
   expect((await send('/v1/ingest/cart', [{ level: 'info', service: 'cart', message: 'request finished', duration_ms: 12 }], value('LENS_TOKEN'))).status).toBe(200)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('First log.')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('First log arrived.')
   await report('event', 'GET /cart arrived')
   expect((await send('/v1/monitors', { name: 'Cart errors', query: "['cart'] | where level == 'error' | count", window: '5m', interval: '1m', op: '>', threshold: 5 }, value('LENS_AGENT_TOKEN'))).status).toBe(201)
   await report('watch', 'Mails you above 5 errors')
@@ -90,7 +90,7 @@ test('signs up, sends logs, explores, watches and protects the account', async (
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('cart is talking.')
   await expect(page.getByRole('link', { name: /How slow is it/ })).toBeVisible()
   await page.getByRole('button', { name: 'End this setup' }).click()
-  await page.getByRole('button', { name: 'End it' }).click()
+  await page.getByRole('button', { name: 'End setup' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hand it to your agent.')
   expect((await send('/v1/ingest/cart', [{ message: 'too late' }], value('LENS_TOKEN'))).status).toBe(401)
 
@@ -107,7 +107,7 @@ test('signs up, sends logs, explores, watches and protects the account', async (
 
   // This server sells nothing.
   await page.goto(`${origin}/app/settings/plan`)
-  await expect(page.getByText('This server sells no plans.')).toBeVisible()
+  await expect(page.getByText('This server does not sell plans.')).toBeVisible()
 
   const events = sampleLogs(Date.now(), 2 * 36e5, 6000).map(({ _id, attrs, ...e }) => ({ ...e, ...attrs }))
   const sent = await fetch(`${origin}/v1/ingest/shop`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(events) })
@@ -132,7 +132,7 @@ test('signs up, sends logs, explores, watches and protects the account', async (
   await page.goto(`${origin}/app/dashboards`)
   await page.getByRole('button', { name: 'New dashboard' }).first().click()
   await page.getByLabel('Name').fill('Shop')
-  await page.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.locator('.board .chart').first()).toBeVisible()
   await expect(page.locator('.board').getByRole('alert')).toHaveCount(0)
 

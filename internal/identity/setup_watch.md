@@ -1,9 +1,9 @@
 
 ## 5. Watch it
 
-The person allowed you to create a monitor and a dashboard. Use the fields that really arrive.
+The person allowed you to create a monitor and a dashboard. Use fields that actually arrive in the logs.
 
-A monitor that mails the person when errors come in. `me` stands for their address. Choose a threshold that a normal day does not reach:
+A monitor that emails the person when errors come in. `me` uses their email address. Choose a threshold that a normal day does not reach:
 
 ```sh
 . ./.lens.env && curl -fsS "$LENS_URL/v1/monitors" -H "Authorization: Bearer $LENS_AGENT_TOKEN" -H 'Content-Type: application/json' --data-binary @- <<'JSON'

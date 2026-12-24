@@ -28,12 +28,12 @@ test('the headline names the worst thing', () => {
   expect(verdict(t(900, 3, 900, 2), [], fresh).title).toBe('A new error appeared.')
   // In the first hour of an app everything is new.
   expect(verdict(t(900, 9, 0, 0), [], fresh).title).toBe('Nothing unusual.')
-  expect(verdict(t(900, 0, 900, 0), [monitor({ state: 'error' })], []).title).toBe('A check does not run.')
+  expect(verdict(t(900, 0, 900, 0), [monitor({ state: 'error' })], []).title).toBe('A monitor check failed.')
 })
 
 test('the line below it', () => {
-  expect(sentence(t(1200, 1, 900, 0), 'hour')).toBe('1,200 events in the last hour, 1 of them an error. The hour before had no errors.')
-  expect(sentence(t(5, 0, 0, 0), 'day')).toBe('5 events in the last day, none of them an error. There is no day before that to compare with.')
+  expect(sentence(t(1200, 1, 900, 0), 'hour')).toBe('1,200 events in the last hour, 1 error. The hour before had no errors.')
+  expect(sentence(t(5, 0, 0, 0), 'day')).toBe('5 events in the last day, no errors. No events in the day before to compare with.')
   expect(sentence(t(0, 0, 4, 0), 'hour')).toBe('Nothing arrived in the last hour. The hour before had 4 events.')
 })
 

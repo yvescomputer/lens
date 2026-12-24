@@ -41,9 +41,9 @@ function List() {
       {list.data?.length === 0 && (
         <div className="empty">
           <Loupe mood="asleep" size={96} />
-          <h2>No dashboards yet</h2>
-          <p>A dashboard keeps charts and numbers on one page. Start from an overview of a dataset, or draw a chart in Explore and add it from the Share menu.</p>
-          {manages && <button type="button" className="btn" onClick={() => setAdding(true)}>New dashboard</button>}
+          <h2>No dashboards yet.</h2>
+          <p>A dashboard puts your charts and numbers on one page. Start with an overview of a dataset, or make a chart in Explore and add it from the Share menu.</p>
+          {manages && <button type="button" className="btn" onClick={() => setAdding(true)}>Create a dashboard</button>}
         </div>
       )}
       {adding && <New onClose={() => setAdding(false)} />}
@@ -195,8 +195,8 @@ function Board({ id }: { id: string }) {
       </div>
       {!d.panels.length && (
         <div className="empty">
-          <h2>Nothing here yet</h2>
-          <p>Add a panel for each question you ask often. Every panel is a query and a way to draw it.</p>
+          <h2>This dashboard is empty.</h2>
+          <p>Add a panel for each question you ask often. Every panel is a query and a way to display it.</p>
           {manages && <button type="button" className="btn" onClick={add}>Add panel</button>}
         </div>
       )}

@@ -186,7 +186,7 @@ function Hand({ link, busy, manage, may, onManage, onNew }: { link?: Run; busy: 
     return (
       <div className="hand">
         <div>
-          <p className="lead">A link works for 30 minutes, so that an old one in a chat is worth nothing.</p>
+          <p className="lead">A link works for 30 minutes, so an old one left in a chat cannot be used.</p>
           <button type="button" className="btn primary large" onClick={onNew}>Make a new link</button>
         </div>
       </div>
@@ -199,12 +199,12 @@ function Hand({ link, busy, manage, may, onManage, onNew }: { link?: Run; busy: 
         <p className="prompt-line" aria-busy={!link}>{line || ' '}</p>
         <div className="actions">
           <CopyButton key={line} className="btn primary large" label={way === 'any' ? 'Copy the prompt' : 'Copy the command'} text={line} />
-          <p className="dim">{way === 'any' ? 'Paste it into your coding agent, in the folder of your project.' : 'Run it in the folder of your project.'} The link works once, for {plural(minutes, 'more minute')}.</p>
+          <p className="dim">{way === 'any' ? 'Paste it into your coding agent in your project folder.' : 'Run it in your project folder.'} This link works once, for the next {plural(minutes, 'minute')}.</p>
         </div>
         {may && (
           <label className="check">
             <input type="checkbox" checked={manage} disabled={busy} onChange={(e) => onManage(e.target.checked)} />
-            <span>It may also create a monitor and a dashboard</span>
+            <span>Allow it to create a monitor and a dashboard</span>
           </label>
         )}
       </section>
@@ -212,11 +212,11 @@ function Hand({ link, busy, manage, may, onManage, onNew }: { link?: Run; busy: 
         <h2>What it will do</h2>
         <ol>
           <li>Read your code and add logging where it helps.</li>
-          <li>Start the app, cause one real event, and read it back from Lens.</li>
-          {manage && <li>Create a monitor that mails you, and a dashboard.</li>}
+          <li>Start the app, trigger one real event, and read it back from Lens.</li>
+          {manage && <li>Create a dashboard and a monitor that emails you.</li>}
           <li>Leave you three questions about your app, ready to run.</li>
         </ol>
-        <p className="dim">It is told not to commit, push or deploy. It gets a token that can only send logs, and one of its own that ends after two hours. {link && <a href={new URL(link.url!).pathname} target="_blank" rel="noreferrer">Read what your agent will read</a>}</p>
+        <p className="dim">It is told not to commit, push or deploy. It gets a token that can only send logs, and a temporary token for itself that expires after two hours. {link && <a href={new URL(link.url!).pathname} target="_blank" rel="noreferrer">Read the agent instructions</a>}</p>
       </aside>
     </div>
   )
@@ -255,7 +255,7 @@ function Progress({ run, seen, onAgain, onEnd }: { run: Run; seen?: Seen; onAgai
       {!at && <Ready run={run} seen={seen} />}
       {!run.same_network && (
         <div className="notice bad" role="alert">
-          {run.agent} is on another network than you are. That is normal for an agent in the cloud. If you did not start it, end this setup.
+          {run.agent} is on a different network from you. That is normal for a cloud agent. If you did not start it, end this setup.
         </div>
       )}
       <div className="follow">
@@ -269,7 +269,7 @@ function Progress({ run, seen, onAgain, onEnd }: { run: Run; seen?: Seen; onAgai
                 {notes.map((n) => <p key={n.time} className="note"><time dateTime={n.time}>{clock(n.time)}</time> <q>{n.note}</q></p>)}
                 {step === 'event' && seen && <Arrived run={run} seen={seen} />}
                 {step === 'watch' && made.data && <Made {...made.data} />}
-                {state === 'now' && silent > 0 && <p className="note"><b>Nothing new for {plural(silent, 'minute')}.</b> It may be waiting for your answer. Look at it.</p>}
+                {state === 'now' && silent > 0 && <p className="note"><b>No updates for {plural(silent, 'minute')}.</b> It may be waiting for your reply. Check your agent.</p>}
               </li>
             )
           })}
@@ -278,10 +278,10 @@ function Progress({ run, seen, onAgain, onEnd }: { run: Run; seen?: Seen; onAgai
           <h2>{run.agent}</h2>
           <dl>
             <div><dt>App and dataset</dt><dd>{run.app}</dd></div>
-            <div><dt>Came at</dt><dd>{clock(run.claimed_at!)}</dd></div>
-            <div><dt>Its token ends at</dt><dd>{clock(Date.parse(run.claimed_at!) + LIFE)}</dd></div>
+            <div><dt>Connected at</dt><dd>{clock(run.claimed_at!)}</dd></div>
+            <div><dt>Agent token expires at</dt><dd>{clock(Date.parse(run.claimed_at!) + LIFE)}</dd></div>
           </dl>
-          <p className="dim">The words in quotes are from the agent. Everything else, Lens has checked itself.</p>
+          <p className="dim">Quoted lines come from the agent. Lens checked everything else itself.</p>
           <div className="actions">
             {!at && <button type="button" className="btn" onClick={onAgain}>Set up another app</button>}
             <button type="button" className="btn" onClick={() => setEnding(true)}>End this setup</button>
@@ -289,8 +289,8 @@ function Progress({ run, seen, onAgain, onEnd }: { run: Run; seen?: Seen; onAgai
         </aside>
       </div>
       {ending && (
-        <Confirm title="End this setup" action="End it" busy={end.busy} error={end.error} onConfirm={() => end.go()} onClose={() => setEnding(false)}>
-          <p>Both tokens that {run.agent} got stop working now, also the one that {run.app} sends its logs with. Logs that have arrived stay.</p>
+        <Confirm title="End this setup" action="End setup" busy={end.busy} error={end.error} onConfirm={() => end.go()} onClose={() => setEnding(false)}>
+          <p>Both tokens given to {run.agent} will stop working right away, including the one {run.app} uses to send logs. Logs already stored stay.</p>
         </Confirm>
       )}
     </>
@@ -335,7 +335,7 @@ function Ready({ run, seen }: { run: Run; seen?: Seen }) {
     <div className="ready">
       {!seen && (
         <div className="notice" role="status">
-          Your agent says that it is done, but nothing has arrived in {run.app} yet. Start the app and use it once. This page notices by itself. If it stays empty, ask your agent: <q>Lens has received nothing from {run.app}. Find out why.</q>
+          Your agent says it is done, but no logs have arrived in {run.app} yet. Start the app and use it once. This page updates on its own. If it stays empty, ask your agent: <q>Lens has received no logs from {run.app}. Find out why.</q>
         </div>
       )}
       {run.questions.length > 0 && (
@@ -351,15 +351,15 @@ function Ready({ run, seen }: { run: Run; seen?: Seen }) {
           <h2>Ask your agent instead</h2>
           {connected.length > 0
             ? <p>{connected.map((g) => g.client_name).join(' and ')} can read these logs from any session. Try one of these.</p>
-            : <p>Your agent has added Lens to its tools. It still needs you to sign in once: in Claude Code, type <code>/mcp</code> and pick lens. <A href="/app/connect/agent">Other agents</A></p>}
+            : <p>If your agent added Lens to its tools, sign in once to finish connecting: in Claude Code, type <code>/mcp</code> and pick lens. <A href="/app/connect/agent">Other agents</A></p>}
           <ul className="asks">{asks(run.app).map((a) => <li key={a}><q>{a}</q><CopyButton text={a} /></li>)}</ul>
         </section>
         <section>
           <h2>Take it to production</h2>
-          <p>The app on your computer has its own token. Give production another one, so you can take back one of them alone.</p>
+          <p>The app on your computer has its own token. Give production a separate one so you can revoke either one on its own.</p>
           {token
-            ? <><Code label="Variables for production">{env}</Code><p className="dim">It can only send logs to {run.app}. Lens shows it only now.</p></>
-            : <button type="button" className="btn" disabled={make.busy} onClick={() => make.go()}>Make a token for production</button>}
+            ? <><Code label="Variables for production">{env}</Code><p className="dim">It can only send logs to {run.app}. Lens shows this token only once.</p></>
+            : <button type="button" className="btn" disabled={make.busy} onClick={() => make.go()}>Create production token</button>}
           <Problem error={make.error} />
           {manages && <p className="dim">People who should see this too? <A href="/app/settings/members">Invite them</A></p>}
         </section>

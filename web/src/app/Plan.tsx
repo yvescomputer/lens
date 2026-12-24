@@ -48,7 +48,7 @@ export function Plan() {
   })
   const b = billing.data
   if (!b) return <Problem error={billing.error} />
-  if (!b.for_sale) return <p className="lead">This server sells no plans. Whoever runs it sets the limits, and you see yours under <A href="/app/settings/usage">Usage</A>.</p>
+  if (!b.for_sale) return <p className="lead">This server does not sell plans. Whoever runs it sets the limits, and you can see yours under <A href="/app/settings/usage">Usage</A>.</p>
 
   const mine = b.plans.find((p) => p.id === b.plan)!
   const chosen = b.plans.find((p) => p.id === ask && p.price_cents > mine.price_cents)
@@ -56,10 +56,10 @@ export function Plan() {
   return (
     <>
       {waiting && !late && <div className="notice" role="status">Thank you. The payment went through at Stripe, and your plan starts in a few seconds.</div>}
-      {late && <div className="notice bad" role="alert">Stripe has not confirmed the payment yet. This page is right again when you reload it in some minutes. You will not be charged twice.</div>}
+      {late && <div className="notice bad" role="alert">Stripe has not confirmed the payment yet. Reload this page in a few minutes to check again. You will not be charged twice.</div>}
       {b.status === 'past_due' && (
         <div className="notice bad" role="alert">
-          The last payment did not work. {mine.name} goes on while Stripe tries again, without extra usage. {owner ? <button type="button" className="link" disabled={portal.busy} onClick={() => portal.go()}>Update your card</button> : 'An owner should update the card.'}
+          The last payment failed. {mine.name} stays active while Stripe retries, without extra usage. {owner ? <button type="button" className="link" disabled={portal.busy} onClick={() => portal.go()}>Update your card</button> : 'Ask an owner to update the card.'}
         </div>
       )}
       {chosen && owner && (
@@ -84,8 +84,8 @@ export function Plan() {
               <li>{bytes(p.ingest_bytes_month)} of logs a month</li>
               <li>Kept for up to {p.retention_days} days</li>
               <li>{count(p.datasets)} datasets</li>
-              <li>{p.extra_cents_per_gb ? `Extra usage at ${money(p.extra_cents_per_gb)} per GB, up to your limit` : 'Stops there, never a bill'}</li>
-              {p.id === 'ultra' && <li>Your company may run its own Lens</li>}
+              <li>{p.extra_cents_per_gb ? `Extra usage: ${money(p.extra_cents_per_gb)} per GB, off until you set a limit` : 'Stops there, never a bill'}</li>
+              {p.id === 'ultra' && <li>Includes the company licence to self-host Lens</li>}
             </ul>
             {p.id === b.plan ? <p className="this">{b.ends ? `Ends on ${day(b.period_end!)}` : 'Your plan'}</p>
               : !owner ? null
@@ -101,8 +101,8 @@ export function Plan() {
       {b.has_invoices && owner && (
         <section className="section">
           <h2>Card and invoices</h2>
-          <p>Stripe keeps your card, your address and every invoice. You also cancel there.</p>
-          <button type="button" className="btn" disabled={portal.busy} onClick={() => portal.go()}>Open at Stripe</button>
+          <p>Stripe keeps your card, your address and every invoice. You can also cancel your plan there.</p>
+          <button type="button" className="btn" disabled={portal.busy} onClick={() => portal.go()}>Manage billing at Stripe</button>
         </section>
       )}
 
@@ -112,8 +112,8 @@ export function Plan() {
           onConfirm={() => change.go(wanted.id)} onClose={() => { setWanted(undefined); change.clear() }}
         >
           {wanted.price_cents > mine.price_cents
-            ? <p>{wanted.name} starts now. Your card is charged the difference for the rest of this billing period now, and {money(wanted.price_cents)} a month from {day(b.period_end!)}.</p>
-            : <p>{wanted.name} starts now, and what you have paid too much is taken off the next invoices. The larger allowance stays until the end of the month.</p>}
+            ? <p>{wanted.name} starts right away. Your card is charged the difference for the rest of this billing period today, then {money(wanted.price_cents)} a month from {day(b.period_end!)}.</p>
+            : <p>{wanted.name} starts right away, and the unused part of this period is credited to your next invoices. Your larger log allowance stays until the end of the month.</p>}
         </Confirm>
       )}
     </>
@@ -150,14 +150,14 @@ function Extra({ billing: b, mine, owner, onSet }: { billing: Billing; mine: Off
       <h2>Extra usage</h2>
       <p>
         {on
-          ? <>On. When {bytes(mine.ingest_bytes_month)} are used up, logs go on at {money(mine.extra_cents_per_gb)} per GB, and stop at <b>{money(b.extra.limit_cents)}</b> a month.</>
-          : <>Off. When {bytes(mine.ingest_bytes_month)} are used up, new logs are refused until the first of the next month. Set a limit to go on at {money(mine.extra_cents_per_gb)} per GB instead.</>} You never pay more than the limit, and you pay once, after the month has ended.
+          ? <>On. After {bytes(mine.ingest_bytes_month)}, logs continue at {money(mine.extra_cents_per_gb)} per GB and stop at <b>{money(b.extra.limit_cents)}</b> a month.</>
+          : <>Off. After {bytes(mine.ingest_bytes_month)}, new logs are rejected until the first of next month. Set a monthly limit to continue at {money(mine.extra_cents_per_gb)} per GB instead.</>} You never pay more than your limit, and it is billed once after the month ends.
       </p>
       {owner && (
         <form className="extra-form" onSubmit={onSubmit(() => valid && save.go(amount))}>
-          <Field label="At most, in dollars a month" name="limit" inputMode="decimal" value={typed} onChange={(e) => setTyped(e.target.value)} problem={valid ? undefined : 'From 1 to 5000'} autoComplete="off" />
-          <button className="btn primary" disabled={!valid || save.busy || (on && amount === b.extra.limit_cents)}>{on ? 'Change the limit' : 'Allow extra usage'}</button>
-          {on && <button type="button" className="btn" disabled={save.busy} onClick={() => save.go(0)}>Turn off</button>}
+          <Field label="Monthly limit (US dollars)" name="limit" inputMode="decimal" value={typed} onChange={(e) => setTyped(e.target.value)} problem={valid ? undefined : 'Enter a number from 1 to 5000'} autoComplete="off" />
+          <button className="btn primary" disabled={!valid || save.busy || (on && amount === b.extra.limit_cents)}>{on ? 'Update limit' : 'Allow extra usage'}</button>
+          {on && <button type="button" className="btn" disabled={save.busy} onClick={() => save.go(0)}>Turn off extra usage</button>}
           {valid && <p className="dim">That is up to {count(Math.floor(amount / mine.extra_cents_per_gb))} GB more.</p>}
         </form>
       )}

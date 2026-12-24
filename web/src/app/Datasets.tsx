@@ -57,9 +57,9 @@ function List() {
       {list.data?.length === 0 && (
         <div className="empty">
           <Loupe mood="asleep" size={96} />
-          <h2>No datasets yet</h2>
+          <h2>No datasets yet.</h2>
           <p>The first log you send creates one, so you rarely have to do it here.</p>
-          <A className="btn" href="/app/connect">Send the first log</A>
+          <A className="btn" href="/app/connect">Send your first log</A>
         </div>
       )}
       {adding && <New onClose={() => setAdding(false)} />}

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Writes one encrypted backup of the running server and keeps the newest ones.
+# The root key is not in it. Without the key a backup cannot be read, so keep the key somewhere else.
+set -eu
+umask 077
+dir=${LENS_BACKUP_DIR:-/var/backups/lens}
+keep=${LENS_BACKUP_KEEP:-14}
+name=${LENS_CONTAINER:-lens-lens-1}
+
+mkdir -p "$dir"
+new="$dir/lens-$(date -u +%Y%m%dT%H%M%SZ).backup"
+trap 'rm -f "$new.part"' EXIT
+docker exec "$name" lensd backup - > "$new.part"
+test -s "$new.part"
+mv "$new.part" "$new"
+
+# Only files that this script made, the newest first.
+find "$dir" -maxdepth 1 -type f -name 'lens-????????T??????Z.backup' | sort -r | tail -n "+$((keep + 1))" | xargs -r rm --
+echo "wrote $new ($(du -h "$new" | cut -f1))"

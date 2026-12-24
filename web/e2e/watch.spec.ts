@@ -81,8 +81,8 @@ test('shows the webhook secret again on the page of the monitor', async ({ page 
 test('offers a way on when there is nothing to watch yet', async ({ page, as }, info) => {
   await as(`new-${info.testId}@example.com`)
   await page.goto('/app/monitors/new')
-  await expect(page.getByRole('heading', { name: 'Nothing to watch yet' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Send the first log' })).toHaveAttribute('href', '/app/connect')
+  await expect(page.getByRole('heading', { name: 'No logs to watch yet.' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Send your first log' })).toHaveAttribute('href', '/app/connect')
 })
 
 test('leads back from things that do not exist', async ({ page }) => {
@@ -97,7 +97,7 @@ test('the start page says what is wrong and what to ask about it', async ({ page
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
   await page.goto('/app')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alarm: Checkout errors.')
-  await expect(page.getByText(/events in the last hour, \d+ of them errors\. The hour before had/)).toBeVisible()
+  await expect(page.getByText(/events in the last hour, \d+ errors\. The hour before had/)).toBeVisible()
   await expect(page.getByRole('button', { name: /failed: payment not confirmed/ })).toBeVisible()
   await expect(page.getByRole('row', { name: /^checkout/ })).toContainText('many more than before')
 
