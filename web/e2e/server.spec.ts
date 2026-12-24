@@ -65,6 +65,37 @@ test('signs up, sends logs, explores, watches and protects the account', async (
   const code = () => /\b\d{6}\b/.exec(output.slice(output.indexOf(email)))?.[0]
   await expect.poll(code).toBeTruthy()
   await page.getByLabel('Code').fill(code()!)
+
+  // An agent on this machine follows the link that the page shows.
+  await expect(page.locator('.prompt-line')).toContainText('/setup/lenst_')
+  const link = /http\S+/.exec(await page.locator('.prompt-line').innerText())![0]
+  const guide = await (await fetch(link)).text()
+  expect(guide).toContain('monitors and dashboards')
+  expect(guide).toContain(`${origin}/v1/setups/claim`)
+  const send = (path: string, body: unknown, bearer = '') =>
+    fetch(origin + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(bearer && { Authorization: `Bearer ${bearer}` }) }, body: JSON.stringify(body) })
+  const env = await (await send('/v1/setups/claim', { code: link.split('/').pop(), app: 'cart', agent: 'Codex' })).text()
+  const value = (name: string) => new RegExp(`^${name}=(.+)$`, 'm').exec(env)![1]!
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Codex is in.')
+  const report = (step: string, note: string, more = {}) => send('/v1/setups/steps', { step, note, ...more }, value('LENS_AGENT_TOKEN'))
+  await report('look', 'A Go service with 3 routes')
+  await report('install', 'slog goes to Lens now')
+  expect((await send('/v1/ingest/cart', [{ level: 'info', service: 'cart', message: 'request finished', duration_ms: 12 }], value('LENS_TOKEN'))).status).toBe(200)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('First log.')
+  await report('event', 'GET /cart arrived')
+  expect((await send('/v1/monitors', { name: 'Cart errors', query: "['cart'] | where level == 'error' | count", window: '5m', interval: '1m', op: '>', threshold: 5 }, value('LENS_AGENT_TOKEN'))).status).toBe(201)
+  await report('watch', 'Mails you above 5 errors')
+  await expect(page.getByRole('link', { name: 'Cart errors' })).toBeVisible()
+  await report('done', 'All set', { questions: [{ ask: 'How slow is it?', query: "['cart'] | summarize p95 = percentile(duration_ms, 95)" }] })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('cart is talking.')
+  await expect(page.getByRole('link', { name: /How slow is it/ })).toBeVisible()
+  await page.getByRole('button', { name: 'End this setup' }).click()
+  await page.getByRole('button', { name: 'End it' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hand it to your agent.')
+  expect((await send('/v1/ingest/cart', [{ message: 'too late' }], value('LENS_TOKEN'))).status).toBe(401)
+
+  await page.getByRole('tab', { name: 'Do it yourself' }).click()
+  await page.getByLabel('Dataset').fill('web')
   await page.getByRole('button', { name: 'Create token' }).click()
   await expect(page.locator('.code pre').first()).not.toContainText('YOUR_TOKEN')
   const token = /lens_[\w-]+/.exec(await page.locator('.code pre').first().innerText())![0]
@@ -73,6 +104,10 @@ test('signs up, sends logs, explores, watches and protects the account', async (
   await page.getByRole('link', { name: /in Explore/ }).click()
   await expect(rows(page)).toHaveCount(1)
   expect(Date.now() - started).toBeLessThan(60_000)
+
+  // This server sells nothing.
+  await page.goto(`${origin}/app/settings/plan`)
+  await expect(page.getByText('This server sells no plans.')).toBeVisible()
 
   const events = sampleLogs(Date.now(), 2 * 36e5, 6000).map(({ _id, attrs, ...e }) => ({ ...e, ...attrs }))
   const sent = await fetch(`${origin}/v1/ingest/shop`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(events) })
