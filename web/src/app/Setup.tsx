@@ -3,6 +3,7 @@ import { api, toEvents, type Dashboard, type Grant, type LogEvent, type Monitor,
 import { Loupe } from '../brand'
 import { exploreLink } from '../explore/state'
 import { count, plural } from '../lib/format'
+import { HOSTED } from '../lib/hosted'
 import { useAction, useInterval, useLoad, useMedia, useTitle } from '../lib/hooks'
 import { clock, clockMs } from '../lib/time'
 import { sourceText } from '../lql/edit'
@@ -329,7 +330,7 @@ function Ready({ run, seen }: { run: Run; seen?: Seen }) {
   const [token, setToken] = useState('')
   const make = useAction(async () => setToken((await api.createToken({ name: `${run.app} production`, scopes: ['ingest'], datasets: [run.app] })).token))
   const connected = grants.data?.filter((g: Grant) => g.scopes.includes('query')) ?? []
-  const env = [`LENS_TOKEN=${token}`, `LENS_DATASET=${run.app}`, ...(location.origin === 'https://lens.yves.computer' ? [] : [`LENS_URL=${location.origin}`])].join('\n')
+  const env = [`LENS_TOKEN=${token}`, `LENS_DATASET=${run.app}`, ...(HOSTED ? [] : [`LENS_URL=${location.origin}`])].join('\n')
   return (
     <div className="ready">
       {!seen && (

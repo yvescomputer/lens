@@ -28,7 +28,7 @@ const markdown = (p: Page) => `# ${p.title}\n\n${p.body}`
 
 function index(origin: string): string {
   let section = ''
-  let out = '# Lens\n\n> Lens is an open source log platform for people and their agents.\n'
+  let out = '# Lens\n\n> Lens is a log platform for people and their agents.\n'
   for (const p of pages()) {
     if (p.section !== section) out += `\n## ${(section = p.section)}\n\n`
     out += `- [${p.title}](${origin}/docs/${p.slug}.md): ${p.description}\n`

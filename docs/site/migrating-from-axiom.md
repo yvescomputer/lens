@@ -4,7 +4,7 @@ description: Point existing Axiom clients at Lens, move queries over, and see wh
 order: 230
 section: Send logs
 ---
-Lens was built as an open source replacement for the parts of Axiom that most applications use. You can move step by step: send to both for a while, compare, then drop one.
+Lens was built as a replacement for the parts of Axiom that most applications use. You can move step by step: send to both for a while, compare, then drop one.
 
 ## Sending
 

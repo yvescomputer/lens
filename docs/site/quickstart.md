@@ -6,9 +6,23 @@ section: Start
 ---
 Lens stores structured logs, lets you search them, and gives your coding agent the same view you have.
 
+## Let your agent do it
+
+Create an account at [lens.yves.computer](https://lens.yves.computer/signup) or [run your own server](/docs/self-hosting). The page that opens has one line for your coding agent:
+
+```text
+Set up Lens in this project. Read https://lens.yves.computer/setup/lenst_... and follow it.
+```
+
+Paste it into Claude Code, Codex, Cursor or any other agent, in the folder of your project. The agent reads your code, adds logging, starts the app, causes one real event and reads it back. It can also create a monitor and a dashboard. You watch every step on the page, and it ends with three questions about your app that you can run with a click.
+
+The link works once and for 30 minutes. The agent gets a token that only sends logs, and one of its own that ends after two hours.
+
+The rest of this page does the same by hand.
+
 ## 1. Get a token
 
-Create an account at [lens.yves.computer](https://lens.yves.computer/signup) (invite only for now) or [run your own server](/docs/self-hosting), then open **Settings, API tokens** and create a token with the scopes `ingest` and `query`. It starts with `lens_` and is shown once.
+Open **Settings, API tokens** and create a token with the scopes `ingest` and `query`. It starts with `lens_` and is shown once.
 
 ```sh
 export LENS_TOKEN=lens_...

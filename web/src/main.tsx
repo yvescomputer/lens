@@ -15,11 +15,13 @@ const AUTH = /^\/(login|signup|verify|forgot|reset|oauth\/consent|device|invite)
 // Mails, monitors and agents link to these short forms.
 const MOVED = /^\/(settings|dashboards|monitors|datasets|explore|connect)(\/|$)/
 
+const LEGAL = /^\/(terms|privacy)\/?$/
+
 function Route() {
   const path = usePath().replace(/(.)\/+$/, '$1')
-  const moved = MOVED.test(path)
+  const moved = MOVED.test(path) || LEGAL.test(path)
   useEffect(() => {
-    if (moved) navigate('/app' + location.pathname + location.search, { replace: true })
+    if (moved) navigate((LEGAL.test(location.pathname) ? '/docs' : '/app') + location.pathname + location.search, { replace: true })
   }, [moved])
   if (moved) return null
   if (path === '/') return <Landing />

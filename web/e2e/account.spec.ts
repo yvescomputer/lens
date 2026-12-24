@@ -2,7 +2,7 @@ import { expect, test } from './test'
 
 test('a new account gets from sign-up to its first visible log', async ({ page }, info) => {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Create an account' }).first().click()
+  await page.getByRole('link', { name: 'Start free' }).first().click()
   await page.getByLabel('Name').fill('New Person')
   await page.getByLabel('Email').fill(`new-${info.testId}@example.com`)
   await page.getByLabel('Password', { exact: true }).fill('four random words here')
@@ -11,6 +11,7 @@ test('a new account gets from sign-up to its first visible log', async ({ page }
 
   // No menu, no choice: the page after sign-up is the one that gets the first log in.
   await expect(page).toHaveURL(/\/app\/connect/)
+  await page.getByRole('tab', { name: 'Do it yourself' }).click()
   await expect(page.getByText('Waiting for the first event')).toBeVisible()
   await page.getByRole('button', { name: 'Create token' }).click()
   await expect(page.locator('.code pre').first()).not.toContainText('YOUR_TOKEN')
@@ -131,4 +132,65 @@ test('opens the organisation that an invite or a link is about', async ({ page, 
   await page.getByRole('button', { name: 'Account' }).click()
   await page.getByRole('button', { name: /My own/ }).click()
   await expect.poll(() => page.evaluate(() => localStorage.getItem('lens.org'))).toBe('org_own')
+})
+
+test('an agent sets up an app while the person watches', async ({ page, as }, info) => {
+  await as(`new-agent-${info.testId}@example.com`)
+  const post = async (path: string, data: unknown) => expect((await page.request.post(path, { data })).ok()).toBe(true)
+  await page.goto('/app')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hand it to your agent.')
+  const prompt = page.locator('.prompt-line')
+  await expect(prompt).toHaveText(/^Set up Lens in this project\. Read https:\S+\/setup\/lenst_\w+ and follow it\.$/)
+  await page.getByRole('tab', { name: 'Codex' }).click()
+  await expect(prompt).toHaveText(/^codex "Set up/)
+
+  // A reload keeps the link that was copied.
+  const link = await prompt.innerText()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Codex' }).click()
+  await expect(prompt).toHaveText(link)
+
+  await post('/v1/setups/claim', { agent: 'Codex', app: 'web-shop' })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Codex is in.')
+  await post('/v1/setups/steps', { step: 'look', note: 'A shop with 14 routes <b>and</b> no logs' })
+  await expect(page.getByText('A shop with 14 routes <b>and</b> no logs')).toBeVisible()
+  await post('/v1/setups/steps', { step: 'install', note: 'One event per request' })
+  await post('/v1/ingest/web-shop', [{ level: 'info', service: 'web', message: 'request finished', status: 200 }])
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('First log.')
+  await expect(page.getByText('One event has arrived')).toBeVisible()
+  await post('/v1/setups/steps', { step: 'event', note: 'GET / arrived' })
+  await post('/v1/monitors', { name: 'web-shop errors', query: "['web-shop'] | where level == 'error' | count", window: '5m', interval: '1m', op: '>', threshold: 5, notify: { emails: [] }, enabled: true })
+  await post('/v1/setups/steps', { step: 'watch', note: 'Mails you above 5 errors' })
+  await expect(page.getByRole('link', { name: 'web-shop errors' })).toBeVisible()
+  await post('/v1/setups/steps', { step: 'done', note: 'Done', questions: [{ ask: 'What came in?', query: "['web-shop'] | summarize n = count() by message" }] })
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('web-shop is talking.')
+
+  await page.getByRole('button', { name: 'Make a token for production' }).click()
+  await expect(page.locator('.ready .code pre')).toContainText(/LENS_TOKEN=lens_\w+\nLENS_DATASET=web-shop/)
+  await page.getByRole('link', { name: /What came in/ }).click()
+  await expect(page).toHaveURL(/\/app\/explore/)
+  await expect(page.getByText('request finished').first()).toBeVisible()
+
+  await page.goBack()
+  await page.getByRole('button', { name: 'End this setup' }).click()
+  await page.getByRole('button', { name: 'End it' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hand it to your agent.')
+})
+
+test('buys a plan and limits what more logs may cost', async ({ page, ada: _ }) => {
+  await page.goto('/app/settings/plan?choose=pro')
+  await page.getByRole('button', { name: 'Continue with Pro' }).click()
+  await expect(page.getByText('Pro renews on')).toBeVisible()
+  await expect(page).toHaveURL(/\/app\/settings\/plan$/)
+  await page.getByLabel(/At most/).fill('0.5')
+  await expect(page.getByRole('button', { name: 'Allow extra usage' })).toBeDisabled()
+  await page.getByLabel(/At most/).fill('30')
+  await expect(page.getByText('That is up to 200 GB more.')).toBeVisible()
+  await page.getByRole('button', { name: 'Allow extra usage' }).click()
+  await expect(page.getByText(/and stop at \$30 a month/)).toBeVisible()
+  await page.getByRole('button', { name: 'Change to Ultra' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Change to Ultra' }).click()
+  await expect(page.getByText('Ultra renews on')).toBeVisible()
+  await page.getByRole('button', { name: 'Turn off' }).click()
+  await expect(page.getByRole('button', { name: 'Allow extra usage' })).toBeVisible()
 })

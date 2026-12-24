@@ -14,11 +14,21 @@ export const useLocation = () => useSyncExternalStore(subscribe, () => location.
 export const usePath = () => useSyncExternalStore(subscribe, () => location.pathname)
 export const useSearch = () => useSyncExternalStore(subscribe, () => location.search)
 
+/** Goes to the #part of a page as soon as it is there. Pages load after their address has changed. */
+export function toPart(tries = 60): void {
+  const id = decodeURIComponent(location.hash.slice(1))
+  if (!id) return
+  const part = document.getElementById(id)
+  if (part) part.scrollIntoView()
+  else if (tries) setTimeout(() => toPart(tries - 1), 50)
+}
+
 export function navigate(to: string, { replace = false, keepScroll = false } = {}): void {
-  if (to === location.pathname + location.search + location.hash) return
+  if (to === location.pathname + location.search + location.hash) return toPart()
   const pathBefore = location.pathname
   history[replace ? 'replaceState' : 'pushState'](null, '', to)
   notify()
+  if (location.hash) return toPart()
   if (!keepScroll && location.pathname !== pathBefore) {
     scrollTo(0, 0)
     // Screen readers and the keyboard continue at the new page, not at the clicked link.

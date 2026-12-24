@@ -1,7 +1,7 @@
 {
   "name": "@yvescomputer/lens",
   "version": "0.1.0",
-  "description": "Logs, spans and errors for Lens, the open source log platform. No dependencies.",
+  "description": "Logs, spans and errors for Lens, the log platform for people and their agents. No dependencies.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

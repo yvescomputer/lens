@@ -111,7 +111,7 @@ func parse(slug, raw string) (Page, error) {
 	return p, nil
 }
 
-const summary = `> Lens is an open source log platform for people and their agents. Send JSON logs from any language, search them with LQL (a Kusto/APL dialect), and let agents investigate over MCP or the CLI.`
+const summary = `> Lens is a log platform for people and their agents. Send JSON logs from any language, search them with LQL (a Kusto/APL dialect), and let agents investigate over MCP or the CLI.`
 
 // LLMsTxt is the content of /llms.txt: an index of the docs for language models.
 func LLMsTxt(origin string) string {

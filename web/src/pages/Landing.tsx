@@ -4,7 +4,7 @@ import { Loupe } from '../brand'
 import type { Step, Story } from '../demo/story'
 import { write, type ExploreState } from '../explore/state'
 import { useMedia, useTitle } from '../lib/hooks'
-import { A } from '../router'
+import { A, toPart } from '../router'
 import { Code, Tabs } from '../ui'
 import { openFacts } from './landing/facts'
 import { Opening } from './landing/Opening'
@@ -18,6 +18,7 @@ const Explore = lazy(() => loadExplore().then((m) => ({ default: m.Explore })))
 
 export default function Landing() {
   useTitle('Lens')
+  useEffect(() => toPart(), [])
   const [story, setStory] = useState<Story>()
   const now = useMemo(() => Date.now(), [])
   const facts = useMemo(() => openFacts(now), [now])

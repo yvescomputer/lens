@@ -3,6 +3,7 @@ import { api, type OAuthRequest, type Scope, type SessionResult } from '../api'
 import { Loupe, Wordmark, type Mood } from '../brand'
 import { useAction, useLoad, useTitle } from '../lib/hooks'
 import { ago } from '../lib/time'
+import { HOSTED } from '../lib/hosted'
 import { A, navigate, safePath, useSearch } from '../router'
 import { Field, onSubmit, Problem } from '../ui'
 import './auth.css'
@@ -141,6 +142,7 @@ function SignUp({ params }: { params: URLSearchParams }) {
         <NewPassword />
         <Problem error={error} />
         <div className="actions"><button className="btn primary" disabled={busy}>Create account</button></div>
+        {HOSTED && <p className="auth-note">With an account you agree to the <A href="/docs/terms">terms</A>. <A href="/docs/privacy">Privacy</A> says what we store.</p>}
       </form>
     </Frame>
   )

@@ -28,8 +28,8 @@ export function SiteFoot() {
         <A href="/docs">Docs</A>
         <a href={REPO}>GitHub</a>
         <a href={`${REPO}/blob/main/LICENSE`}>Licence</a>
-        <A href="/terms">Terms</A>
-        <A href="/privacy">Privacy</A>
+        <A href="/docs/terms">Terms</A>
+        <A href="/docs/privacy">Privacy</A>
         <A href="/docs/security">Security</A>
         <A href="/docs/self-hosting">Self-hosting</A>
         <a href="/llms.txt">llms.txt</a>

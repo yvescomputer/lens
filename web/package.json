@@ -2,7 +2,7 @@
   "name": "lens-web",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
     "dev": "vite --configLoader bundle",
     "build": "tsc --noEmit && vite build --configLoader bundle",

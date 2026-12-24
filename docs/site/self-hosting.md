@@ -6,6 +6,8 @@ section: Operate
 ---
 Lens is one process with an embedded database. It needs one data directory and one key file, and no other services. A machine with 2 cores and 4 GB of memory is enough to start.
 
+Running Lens yourself is free for personal projects. A company needs a licence, which is part of the Ultra plan, or write to legal@yves.computer. Nobody may offer Lens to others as a hosted service. See [the licence](https://github.com/yvescomputer/lens/blob/main/LICENSE).
+
 ## Start
 
 You need Docker and a domain name that points at the machine.

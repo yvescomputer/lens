@@ -6,8 +6,8 @@
   "summary": "Store, search and watch logs.",
   "description": "Success is the bare object, lists are {\"items\":[...]}, errors are {\"error\":{code,message,hint}}. Times are RFC 3339 in UTC. Every answer has X-Request-Id. Sessions act for the user's first organisation unless X-Lens-Org names another one.",
   "license": {
-   "name": "MIT",
-   "identifier": "MIT"
+   "name": "Lens License 1.0",
+   "url": "https://github.com/yvescomputer/lens/blob/main/LICENSE"
   }
  },
  "servers": [

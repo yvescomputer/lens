@@ -5,7 +5,7 @@ MCP server, the web app and the docs on one origin. This file is the contract be
 file disagree, fix one of them in the same change.
 
 - Production origin: `https://lens.yves.computer` (config `LENS_ORIGIN`)
-- Repo: `github.com/yvescomputer/lens`, MIT licensed, public. **No secret, private hostname, IP or personal email may ever be committed.**
+- Repo: `github.com/yvescomputer/lens`, public, under the Lens License (`sdks/` and `skills/` MIT). **No secret, private hostname, IP or personal email may ever be committed.**
 - Style: small files, few dependencies, comments only for non-obvious reasons, tests next to code. No stubs, no TODOs, no dead options.
 
 ## Parts and owners
