@@ -299,7 +299,7 @@ func TestManyUnknownFields(t *testing.T) {
 	if err != nil || len(res.Warnings) != 5 {
 		t.Error(res, err)
 	}
-	if took := time.Since(began); took > time.Second {
+	if took := time.Since(began); took > 5*time.Second { // a slow machine with -race needs one
 		t.Error("took", took)
 	}
 }

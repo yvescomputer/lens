@@ -734,7 +734,12 @@ func (s *Service) checkout(w http.ResponseWriter, r *http.Request, who *core.Pri
 		"success_url", back+"?paid="+p.ID, "cancel_url", back,
 		"allow_promotion_codes", "true", "tax_id_collection[enabled]", "true",
 		"customer_update[name]", "auto", "customer_update[address]", "auto",
-		"branding_settings[display_name]", "Lens",
+		"branding_settings[display_name]", "Lens", "branding_settings[button_color]", "#0a0a0a",
+		"branding_settings[icon][type]", "url", "branding_settings[icon][url]", s.Origin+"/icon-512.png",
+		// Everyone pays the dollar price that the page and the terms name, not a converted one.
+		"adaptive_pricing[enabled]", "false",
+		// Stripe names the account here, and that is another product of the same company.
+		"custom_text[submit][message]", "Lens and Shiori are products of Yves Computer Company LLC. Your statement shows LENS LOGS.",
 		"expires_at", strconv.FormatInt(s.Now().Add(checkoutLife).Unix(), 10),
 		"subscription_data[metadata]["+metaOrg+"]", who.OrgID,
 	), "", &page); err != nil {

@@ -309,7 +309,7 @@ func TestBuying(t *testing.T) {
 	if !strings.HasPrefix(got["url"].(string), "https://stripe.example/") {
 		t.Errorf("%v", got)
 	}
-	if f := e.stripe.last("POST /v1/checkout/sessions"); f["line_items[0][price]"][0] != "price_pro" || f["mode"][0] != "subscription" {
+	if f := e.stripe.last("POST /v1/checkout/sessions"); f["line_items[0][price]"][0] != "price_pro" || f["mode"][0] != "subscription" || f["adaptive_pricing[enabled]"][0] != "false" {
 		t.Errorf("%v", f)
 	}
 	if e.limits() != nil {
