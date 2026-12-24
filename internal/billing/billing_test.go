@@ -551,3 +551,27 @@ func TestSetupCanRunAgain(t *testing.T) {
 		t.Errorf("%v\n%s", e.stripe.writes[before:], &out)
 	}
 }
+
+func TestSetupSharesWebhookVersions(t *testing.T) {
+	e := newEnv(t)
+	for _, test := range []struct {
+		used []string
+		want string
+	}{
+		{nil, stripeVersion},
+		{[]string{"2026-01-28.clover", "2026-09-30.endive"}, stripeVersion},
+		{[]string{"2026-01-28.clover", "2026-09-30.endive", "2026-02-25.clover", "2026-09-30.endive"}, "2026-09-30.endive"},
+		{[]string{"2026-01-28.clover", stripeVersion, "2026-02-25.clover"}, stripeVersion},
+	} {
+		e.stripe.hooks = nil
+		for i, v := range test.used {
+			e.stripe.hooks = append(e.stripe.hooks, obj{"id": fmt.Sprint("we_other_", i), "url": "https://other.example.com", "api_version": v})
+		}
+		if err := Setup(t.Context(), e.s.Stripe, "https://lens.example.com", io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.stripe.last("POST /v1/webhook_endpoints")["api_version"]; len(got) != 1 || got[0] != test.want {
+			t.Errorf("versions %v in use: got %v, want %s", test.used, got, test.want)
+		}
+	}
+}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 )
 
@@ -89,7 +91,10 @@ func Setup(ctx context.Context, stripe *Stripe, origin string, out io.Writer) er
 		fmt.Fprintf(out, "portal   created: %s\n", made.ID)
 	}
 
-	var hooks list[struct{ ID, URL string }]
+	var hooks list[struct {
+		ID, URL    string
+		APIVersion string `json:"api_version"`
+	}]
 	if err := stripe.call(ctx, "GET", "/v1/webhook_endpoints", form("limit", "100"), "", &hooks); err != nil {
 		return err
 	}
@@ -99,7 +104,17 @@ func Setup(ctx context.Context, stripe *Stripe, origin string, out io.Writer) er
 			return nil
 		}
 	}
-	f := form("url", origin+webhookPath, "api_version", stripeVersion, "description", "Lens reads the subscription again")
+	// An account can use only three API versions for its webhooks. Lens takes nothing but the customer
+	// from an event, so when other products use them all, the newest of theirs does as well.
+	version, used := stripeVersion, map[string]bool{}
+	for _, h := range hooks.Data {
+		used[h.APIVersion] = true
+	}
+	delete(used, "")
+	if len(used) >= 3 && !used[version] {
+		version = slices.Max(slices.Collect(maps.Keys(used)))
+	}
+	f := form("url", origin+webhookPath, "api_version", version, "description", "Lens reads the subscription again")
 	for _, e := range webhookEvents {
 		f.Add("enabled_events[]", e)
 	}
