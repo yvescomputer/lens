@@ -4,7 +4,7 @@ description: What the hosted Lens at lens.yves.computer stores about people, why
 order: 920
 section: Legal
 ---
-Last changed on 23 December 2026. This page is about the hosted Lens at lens.yves.computer. If you use a Lens that somebody else runs, they decide what happens with your data.
+Last changed on 24 December 2026. This page is about the hosted Lens at lens.yves.computer. If you use a Lens that somebody else runs, they decide what happens with your data.
 
 Yves Computer Company LLC, 8 The Green, Suite B, Dover, DE 19901, United States, is responsible. Write to legal@yves.computer about anything on this page.
 
@@ -27,15 +27,16 @@ The legal basis is our contract with you, and for security our interest in keepi
 
 You decide what is in them and how long they stay, up to what your plan allows. For personal data in your logs you are the controller, and we process it for you. If you need a data processing agreement, write to us.
 
-Logs are encrypted on disk with your organisation's key (see [Security](/docs/security)). The server has to read them to search them. We do not read your logs unless you ask us to or the law requires it.
+Logs are encrypted with your organisation's key (see [Security](/docs/security)). The server has to read them to search them. We do not read your logs unless you ask us to or the law requires it.
 
-When you delete a dataset, an organisation or your account, the logs are deleted from the server at once. They can still be in encrypted backups for up to 30 days.
+When you delete a dataset, an organisation or your account, the logs are deleted from the server and the storage at once. They can still be in encrypted backups for up to 30 days.
 
 ## Who else gets data
 
 | Who | What | Where |
 |---|---|---|
-| OVHcloud | runs the server that everything is stored on | France |
+| OVHcloud | runs the server that holds your account and your newest logs | France |
+| Backblaze | stores older logs and our backups, encrypted before they are sent, so it cannot read them | EU data centre, Netherlands |
 | Amazon Web Services | sends our emails | Frankfurt, Germany |
 | Stripe | handles payments; receives your email address, name, address and card when you buy a plan | United States and Ireland |
 
