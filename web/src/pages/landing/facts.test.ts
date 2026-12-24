@@ -9,7 +9,7 @@ test('the opening counts the same logs as the transcript', async () => {
   const { answer, steps } = await openStory(now, false)
   expect(answer.join(' ')).toContain(`${facts.failed} of ${facts.charges} charges`)
   expect(steps[0]!.note).toContain(`${facts.errors} errors in the last hour`)
-  expect(answer[0]).toContain(`went out at ${facts.deployed}`)
+  expect(answer[0]).toContain(`3 seconds at ${facts.deployed}`)
   expect(facts.errors).toBe(facts.failed * 3)
 })
 

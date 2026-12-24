@@ -25,7 +25,6 @@ export interface Story {
 export const DATASET = 'shop'
 const HOUR = 36e5
 const pct = (x: number) => `${Math.round(x * 100)}%`
-const ms = (n: number) => `${Math.round(n).toLocaleString('en-US')} ms`
 
 export async function openStory(now = Date.now(), live = true): Promise<Story> {
   const events = sampleLogs(now, HOUR, 9000)
@@ -45,9 +44,7 @@ export async function openStory(now = Date.now(), live = true): Promise<Story> {
   const trace = await frozen.trace(DATASET, failure.trace_id!)
 
   const row = (version: string, region: string) => charges.find((r) => r[0] === version && r[1] === region)!.slice(2).map(Number) as [number, number, number]
-  const [, , before95] = row('2.13.4', 'eu-west')
   const [count, failed] = row('2.14.0', 'eu-west')
-  const [, , us95] = row('2.13.4', 'us-east')
   const q = `['${DATASET}']`
   return {
     source: new MemorySource(DATASET, events, live),
@@ -79,9 +76,9 @@ export async function openStory(now = Date.now(), live = true): Promise<Story> {
       },
     ],
     answer: [
-      `Payments 2.14.0 is the cause. It went out at ${clock(deploy._time)} and lowered the timeout for the card provider from 10,000 to 3,000 ms.`,
-      `In eu-west the provider often needs longer: 95 of 100 charges finished within ${ms(before95)} before the release. Since then ${failed} of ${count} charges there were cut off, and the customer got a 502. In us-east the provider answers within ${ms(us95)}, so nobody there noticed.`,
-      'Set the timeout back to 10,000 ms, or roll back to 2.13.4. Some cut-off charges may have gone through at the provider, so check those orders before you retry them.',
+      `Payments 2.14.0 is the cause. It cut the card timeout from 10 to 3 seconds at ${clock(deploy._time)}.`,
+      `In eu-west, ${failed} of ${count} charges have failed since.`,
+      'Roll back to 2.13.4, and check the cut-off orders before you retry them.',
     ],
   }
 }

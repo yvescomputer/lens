@@ -60,20 +60,20 @@ export default function Landing() {
         <section className={held ? 'demo held' : 'demo'} aria-labelledby="demo-title" ref={demo} tabIndex={-1} onPointerDown={() => setHeld(true)} onKeyDown={() => setHeld(true)}>
           <div className="demo-head">
             <h2 className="loud" id="demo-title">Now you look.</h2>
-            <p>The real Lens app runs right here on the same sample logs: click a value to filter, drag the bars to zoom, or open a red line.</p>
+            <p>The real app, on the same logs. Click anything.</p>
           </div>
           <div className="demo-frame">
             {story && <Suspense><Explore key={view.turn} source={story.source} memory={start} /></Suspense>}
           </div>
         </section>
 
-        <Chapter title="Your agent reads the same logs." aside={<>Connect Claude, Codex, Cursor or VS Code over MCP to run the exact five-call investigation shown here. <A href="/docs/agents">Connect an agent</A></>}>
+        <Chapter title="Your agent reads the same logs." aside={<A href="/docs/agents">Connect an agent</A>}>
           {story ? <Transcript story={story} onShow={show} /> : <p className="dim">Loading the sample logs</p>}
         </Chapter>
 
         <Setup />
 
-        <Chapter title="Ten SDKs, or just curl." aside={<>Send logs from ten SDKs, OpenTelemetry or plain curl, and Lens creates the dataset on the first event with no schema. <A href="/docs/sdks">All SDKs</A></>}>
+        <Chapter title="Ten SDKs, or just curl." aside={<A href="/docs/sdks">All SDKs</A>}>
           <Send />
         </Chapter>
 
@@ -81,24 +81,14 @@ export default function Landing() {
 
         <Cipher text={facts.text} live={live} />
 
-        <Chapter title="How your logs are encrypted" aside={<A href="/docs/security">All of it, with the limits</A>}>
-          <table className="ledger">
-            <tbody>
-              <tr><th scope="row">On the way</th><td>TLS 1.3. The key exchange combines X25519 with ML-KEM-768 when your client supports it, so traffic recorded today stays closed to a future quantum computer.</td></tr>
-              <tr><th scope="row">On disk</th><td>AES-256-GCM with a separate key for every organisation. Those keys are wrapped with X25519 and ML-KEM-768. The root key lies outside of the data directory, so a stolen disk or backup shows no logs.</td></tr>
-              <tr><th scope="row">When you delete</th><td>Deleting an organisation destroys its key.</td></tr>
-              <tr><th scope="row">What it is not</th><td>End-to-end encryption. The server has to read your logs to search them, so whoever runs it could read them too. If that is a problem, run your own.</td></tr>
-            </tbody>
-          </table>
-        </Chapter>
-
         <Pricing />
 
         <Chapter title="What Lens does not do.">
           <ul className="plain">
-            <li>Metrics and profiling. OpenTelemetry spans are stored as events and shown as a trace, and that is all.</li>
-            <li>High availability. Lens runs on one machine, with no replication. Backups are up to whoever runs it.</li>
-            <li>Certificates for your auditor. There is no SOC 2 or ISO 27001 report, and nobody outside has audited the code yet. The <A href="/docs/security">security design</A> is documented and the <a href={REPO}>source code</a> is public.</li>
+            <li>Metrics or profiling.</li>
+            <li>High availability. It runs on one machine.</li>
+            <li>End-to-end encryption. The server reads logs to search them.</li>
+            <li>SOC 2, ISO 27001 or an outside audit. The <a href={REPO}>source</a> is public.</li>
           </ul>
         </Chapter>
 
@@ -139,7 +129,7 @@ function Transcript({ story, onShow }: { story: Story; onShow: (s: Partial<Explo
         <b>Agent</b>
         <div>{story.answer.map((p) => <p key={p}>{p}</p>)}</div>
       </div>
-      <p className="transcript-note">The tools are the ones Lens gives an agent. Their replies are shortened, and computed in your browser from the logs above.</p>
+      <p className="transcript-note">Real tools, shortened replies.</p>
     </div>
   )
 }
@@ -173,7 +163,7 @@ function Send() {
     <div className="send">
       <Tabs label="Language" value={id} onChange={setId} options={APPS.filter((a) => SHOWN.includes(a.id)).map((a) => [a.id, a.name])} />
       {steps.map(([label, code]) => <div key={label}><p className="label">{label}</p><Code label={label}>{code}</Code></div>)}
-      <p>The dataset <code>web</code> is created by the first event. Fields can be nested and need no schema. When the server answers, the event is on disk and can be searched.</p>
+      <p>No schema. No setup.</p>
     </div>
   )
 }

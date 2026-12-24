@@ -33,7 +33,7 @@ export function Opening({ facts, live, onLost, onTry }: { facts: Facts; live: bo
           <h1>Logs for <br />humans <br className="narrow" />and <br />agents<span className="stop">.</span></h1>
           <div className="perch">{!live && <Loupe mood="idle" size={320} />}</div>
           <div className="copy">
-            <p>Send JSON from any language. Search it right away. Connect Claude, Codex or Cursor over MCP so your agent reads the same logs and tells you what broke.</p>
+            <p>Send logs. Your agent finds what broke.</p>
             <Search facts={facts} onType={(t) => stage.current?.type(t)} onOpen={onTry} />
             <div className="actions">
               <A className="btn primary" href="/signup">Start free</A>
@@ -47,17 +47,17 @@ export function Opening({ facts, live, onLost, onTry }: { facts: Facts; live: bo
         <div className="ask">
           <p className="loud">“Find out why.”</p>
           <ol>
-            <li><b>overview</b><span>{facts.errors} errors across three services, all from checkouts.</span></li>
-            <li><b>compare_periods</b><span>New since {facts.since}: ProviderTimeout and payments 2.14.0.</span></li>
-            <li><b>query</b><span>eu-west: {facts.failed} of {facts.charges} charges cut off at 3,000 ms.</span></li>
-            <li><b>query</b><span>Deploy at {facts.deployed}: payments 2.14.0 lowered the timeout.</span></li>
-            <li><b>get_trace</b><span>Payments gave up, checkout failed, the customer got a 502.</span></li>
+            <li><b>overview</b><span>{facts.errors} errors, all from checkouts.</span></li>
+            <li><b>compare_periods</b><span>New: ProviderTimeout, payments 2.14.0.</span></li>
+            <li><b>query</b><span>{facts.failed} charges cut off at 3,000 ms.</span></li>
+            <li><b>query</b><span>A deploy at {facts.deployed} cut the timeout.</span></li>
+            <li><b>get_trace</b><span>The customer got a 502.</span></li>
           </ol>
         </div>
         <div className="found">
           <div>
             <h2 className="loud">A deploy did it.</h2>
-            <p>At {facts.deployed}, payments 2.14.0 cut the card provider timeout from 10 seconds to 3, which is too short for eu-west. Your agent traced it in five MCP calls before anyone opened a dashboard.</p>
+            <p>Found in five calls. Nobody opened a dashboard.</p>
           </div>
           <div className="perch" />
         </div>

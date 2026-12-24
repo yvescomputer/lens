@@ -557,27 +557,6 @@
   max-width: 820px;
   font-size: 16px;
 }
-.ledger {
-  width: 100%;
-  border-collapse: collapse;
-}
-.ledger tr + tr > * {
-  border-top: 1px solid var(--line);
-}
-.ledger th {
-  width: 210px;
-  padding: 14px 24px 14px 0;
-  font: 500 14px/1.6 var(--mono);
-  text-align: left;
-  vertical-align: baseline;
-}
-.ledger td {
-  padding: 14px 0;
-  vertical-align: baseline;
-}
-.ledger tr:first-child > * {
-  padding-top: 0;
-}
 .plain {
   margin: 0;
   padding: 0;
@@ -863,24 +842,6 @@
   .chapter-head h2,
   .chapter-head p {
     max-width: none;
-  }
-  .ledger,
-  .ledger tbody,
-  .ledger tr {
-    display: block;
-  }
-  .ledger th {
-    display: block;
-    width: auto;
-    padding: 12px 0 0;
-    border-top: 0;
-  }
-  .ledger td {
-    display: block;
-    padding: 4px 0 12px;
-  }
-  .ledger tr + tr > td {
-    border: 0;
   }
   .said {
     grid-template-columns: minmax(0, 1fr);
