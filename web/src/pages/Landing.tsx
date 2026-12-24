@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { APPS } from '../app/snippets'
 import { Loupe } from '../brand'
-import type { Step, Story } from '../demo/story'
+import type { Story } from '../demo/story'
 import { write, type ExploreState } from '../explore/state'
 import { useMedia, useTitle } from '../lib/hooks'
 import { A, toPart } from '../router'
 import { Code, Tabs } from '../ui'
+import { Chat } from './landing/Chat'
 import { openFacts } from './landing/facts'
 import { Opening } from './landing/Opening'
 import { Pricing } from './landing/Pricing'
@@ -67,9 +68,13 @@ export default function Landing() {
           </div>
         </section>
 
-        <Chapter title="Your agent reads the same logs." aside={<A href="/docs/agents">Connect an agent</A>}>
-          {story ? <Transcript story={story} onShow={show} /> : <p className="dim">Loading the sample logs</p>}
-        </Chapter>
+        <section className="talk" aria-labelledby="talk-title">
+          <div className="demo-head">
+            <h2 className="loud" id="talk-title">Just ask.</h2>
+            <p>Your agent reads the same logs. <A href="/docs/agents">Connect it</A></p>
+          </div>
+          {story ? <Chat story={story} live={!still} onShow={show} /> : <div className="chat" />}
+        </section>
 
         <Setup />
 
@@ -115,41 +120,6 @@ function Chapter({ title, aside, children }: { title: string; aside?: React.Reac
       </div>
       <div className="chapter-body">{children}</div>
     </section>
-  )
-}
-
-function Transcript({ story, onShow }: { story: Story; onShow: (s: Partial<ExploreState>) => void }) {
-  return (
-    <div className="transcript">
-      <p className="said"><b>You</b><span>Some customers cannot check out. Find out why.</span></p>
-      <ol>
-        {story.steps.map((s, i) => <Call key={i} step={s} onShow={() => onShow(s.show)} />)}
-      </ol>
-      <div className="said">
-        <b>Agent</b>
-        <div>{story.answer.map((p) => <p key={p}>{p}</p>)}</div>
-      </div>
-      <p className="transcript-note">Real tools, shortened replies.</p>
-    </div>
-  )
-}
-
-function Call({ step, onShow }: { step: Step; onShow: () => void }) {
-  return (
-    <li>
-      <div className="call-head">
-        <code><b>{step.tool}</b>{Object.entries(step.args).filter(([k]) => k !== 'query').map(([k, v]) => ` ${k}=${v}`)}</code>
-        <button type="button" className="link" onClick={onShow}>Show this in Lens</button>
-      </div>
-      {step.args.query && <pre tabIndex={0}>{step.args.query}</pre>}
-      {step.note && <p className="mono">{step.note}</p>}
-      <div className="scroll-x" tabIndex={0} role="group" aria-label={`Reply of ${step.tool}`}>
-        <table>
-          <thead><tr>{step.head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-          <tbody>{step.rows.map((r, y) => <tr key={y}>{r.map((c, x) => <td key={x}>{c}</td>)}</tr>)}</tbody>
-        </table>
-      </div>
-    </li>
   )
 }
 

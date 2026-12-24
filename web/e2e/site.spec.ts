@@ -4,13 +4,24 @@ test('the landing page runs the real thing', async ({ page }) => {
   await page.goto('/')
   await expect(rows(page).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
-  await expect(page.getByText('Payments 2.14.0 is the cause.')).toBeVisible()
   await page.locator('.demo .explore-facets').getByRole('button', { name: /^service: payments/ }).click()
   await page.getByRole('button', { name: 'Show only this' }).click()
   await expect(page.locator('.demo .row-service').first()).toHaveText('payments')
   // The demo keeps its state to itself.
   expect(new URL(page.url()).search).toBe('')
-  await page.getByRole('button', { name: 'Show this in Lens' }).last().click()
+})
+
+test('the agent answers, and takes more questions', async ({ page }) => {
+  await page.goto('/')
+  const chat = page.locator('.chat')
+  await expect(chat.locator('.chat-box')).toBeAttached()
+  await chat.scrollIntoViewIfNeeded()
+  await expect(chat.getByText('Payments 2.14.0 is the cause.')).toBeVisible({ timeout: 15_000 })
+  await chat.getByRole('button', { name: 'What did it cost us?' }).click()
+  await expect(chat.locator('.chat-answer').last()).toContainText(/€[\d,]+ in \d+ orders\./)
+  await expect(chat.getByRole('button', { name: 'What did it cost us?' })).toHaveCount(0)
+  await chat.getByRole('button', { name: /^get_trace/ }).click()
+  await chat.getByRole('button', { name: 'Show this in Lens' }).click()
   await expect(page.locator('.demo .side')).toContainText('3 services')
 })
 
@@ -73,6 +84,7 @@ test('the landing page holds still when asked to', async ({ page }) => {
   await page.goto('/')
   await expect(rows(page).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0)
+  await expect(page.locator('.chat-answer')).toHaveCount(1) // the whole chat at once
 })
 
 test('the docs can be read and searched', async ({ page }) => {
