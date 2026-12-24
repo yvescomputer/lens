@@ -138,3 +138,22 @@ func TestWithoutWebBuild(t *testing.T) {
 		t.Errorf("%d", w.Code)
 	}
 }
+
+func TestShortcuts(t *testing.T) {
+	u, err := build(fstest.MapFS{"index.html": {Data: []byte(index)}}, "https://logs.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range shortcuts {
+		w := httptest.NewRecorder()
+		u.ServeHTTP(w, httptest.NewRequest("GET", from, nil))
+		if w.Code != 302 || w.Header().Get("Location") != to {
+			t.Errorf("%s: %d %q", from, w.Code, w.Header().Get("Location"))
+		}
+		if slug, ok := strings.CutPrefix(to, "/docs/"); ok {
+			if _, ok := site.Get(slug); !ok {
+				t.Errorf("%s leads to %s, which does not exist", from, to)
+			}
+		}
+	}
+}

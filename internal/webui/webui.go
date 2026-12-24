@@ -199,6 +199,9 @@ func wantsMarkdown(r *http.Request) bool {
 	return false
 }
 
+// shortcuts are addresses that people guess, and that the Stripe customer portal links to.
+var shortcuts = map[string]string{"/pricing": "/#pricing", "/terms": "/docs/terms", "/privacy": "/docs/privacy"}
+
 // Routes takes every path that nothing else handles. The pattern has no method, because
 // "GET /" would conflict with patterns such as "/v1/".
 func (u *UI) Routes(mux *http.ServeMux) { mux.Handle("/", u) }
@@ -210,6 +213,10 @@ func (u *UI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := r.URL.Path
+	if to := shortcuts[p]; to != "" {
+		http.Redirect(w, r, to, http.StatusFound)
+		return
+	}
 	if f := u.files[p]; f != nil {
 		f.serve(w, r, http.StatusOK)
 		return
